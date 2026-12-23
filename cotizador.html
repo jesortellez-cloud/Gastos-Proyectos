@@ -235,6 +235,7 @@ footer{padding:20px 0 40px;color:var(--muted);font-size:12.5px;border-top:1px so
       <p class="sub-h" style="margin-top:16px">Unidad en que pide el cliente el precio</p>
       <div class="seg" id="mode" role="group" aria-label="Unidad de cotización">
         <button type="button" data-v="obra" aria-pressed="true">Por obra (paquete)</button>
+        <button type="button" data-v="tarifa" aria-pressed="false">Primer tramo + adicionales</button>
         <button type="button" data-v="prueba" aria-pressed="false">Por prueba</button>
         <button type="button" data-v="metro" aria-pressed="false">Por metro lineal</button>
         <button type="button" data-v="jornada" aria-pressed="false">Por jornada</button>
@@ -474,7 +475,9 @@ const F = {
     ["jMes","Jornadas facturables por mes","12","jornadas","",true],
     ["impr","Imprevistos","5","%","Sobre el costo directo",true],
     ["util","Utilidad","25","%","Sobre el costo total",true],
-    ["minimo","Cargo mínimo por servicio","8000","$ sin IVA","",true],
+    ["minimo","Cargo mínimo por servicio","17000","$ sin IVA","",true],
+    ["pBase","Tarifa: primer tramo o prueba","17000","$ sin IVA","Incluye ir a la obra",true],
+    ["pAdic","Tarifa: cada adicional","5340","$ sin IVA","En la misma obra",true],
     ["redondeo","Redondear el paquete a múltiplos de","100","$","Solo en modalidad por obra",false],
     ["iva","IVA","16","%","",false],
     ["ret","Aplicar retenciones","no","","Emisor persona física y cliente persona moral",false,"select",["no","sí"]],
@@ -530,6 +533,7 @@ DEF.folio = "COT-" + today.getFullYear() + "-001";
 let S;
 try { const saved = JSON.parse(localStorage.getItem(KEY) || "{}"); S = Object.assign(JSON.parse(JSON.stringify(DEF)), saved); S.tests = Object.assign({}, JSON.parse(JSON.stringify(DEF.tests)), saved.tests || {}); }
 catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
+if (S.tarV !== 1) { if (S.minimo === "8000") S.minimo = "17000"; S.tarV = 1; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
 
 function renderFields(){
@@ -629,6 +633,7 @@ function compute(){
   const per = rows.filter(r => r.q > 0).map(r => { const sub = shared * r.jo / joSum + own(r.id); return Object.assign({}, r, {sub, unit: sub / r.q}); });
 
   const metros = g("mAlc") + g("mAp");
+  if (S.mode === "tarifa" && pruebas > 0 && g("pBase") + g("pAdic") * (pruebas - 1) < precio) warn.push(`La tarifa de primer tramo y adicionales da menos que el precio calculado (${money0.format(precio)} sin IVA): sube la tarifa o revisa tus costos.`);
   if (minApplied) warn.push("Se aplicó el cargo mínimo: el costo calculado era menor.");
   if (rows.some(r => r.id === "neu" && r.q > 0)) warn.push("La neumática requiere acuerdo escrito de factibilidad; la A.2 depende de la Tabla A2 pendiente.");
   if (g("util") < 10) warn.push("Utilidad menor al 10 %: revisa si cubre repeticiones y esperas en obra.");
@@ -649,6 +654,10 @@ function quote(R){
     let pu = R.precio; const rd = Math.max(g("redondeo"), 0); if (rd > 0) pu = Math.ceil(pu / rd) * rd;
     const det = R.per.map(p => `${p.concept.toLowerCase()} (${p.ref.replace("NOM-001-CONAGUA-2011, ","")}): ${nf(p.q,0)}`).join("; ");
     lines.push({c: `${svcName}. Incluye: ${det}. Entrega de ${deliver}.`, u:"servicio", q:1, pu: cents(pu)});
+  } else if (S.mode === "tarifa") {
+    const n = R.pruebas, det = R.per.map(p => `${p.concept.toLowerCase()} (${p.ref.replace("NOM-001-CONAGUA-2011, ","")}): ${nf(p.q,0)}`).join("; ");
+    if (n > 0) lines.push({c: `${svcName}. Primera prueba; incluye traslado, personal, equipo de seguridad y ${deliver}. Alcance total: ${det}.`, u:"servicio", q:1, pu: cents(g("pBase"))});
+    if (n > 1) lines.push({c: "Prueba adicional en la misma obra y visita programada.", u:"prueba", q:n - 1, pu: cents(g("pAdic"))});
   } else if (S.mode === "prueba") {
     R.per.forEach(p => lines.push({c: `${p.concept} (${p.ref})`, u:"prueba", q:p.q, pu: cents(Math.ceil(p.unit))}));
   } else if (S.mode === "metro") {
@@ -742,7 +751,7 @@ function render(){
   R = compute(); Q = quote(R);
   const con = R.con;
   const b = document.getElementById("r-badge"); b.className = "svc-badge " + (con ? "con" : "sin"); b.textContent = con ? "Con acreditación y aprobación · dictamen" : "Sin acreditación · pruebas e informe técnico";
-  const unitTxt = {obra:"por obra", prueba:"por prueba", metro:"por metro lineal", jornada:"por jornada"}[S.mode];
+  const unitTxt = {obra:"por obra", tarifa:"por primer tramo y adicionales", prueba:"por prueba", metro:"por metro lineal", jornada:"por jornada"}[S.mode];
   document.getElementById("r-k").textContent = `Total cotizado ${unitTxt}${Q.ret ? " (neto de retenciones)" : ""}`;
   document.getElementById("r-total").textContent = money.format(Q.total);
   document.getElementById("r-sub").textContent = `Subtotal ${money.format(Q.subtotal)} + IVA ${money.format(Q.iva)}` + (Q.ret ? ` − retenciones ${money.format(Q.rIsr + Q.rIva)}` : "");
@@ -930,7 +939,7 @@ function applySol(d){
   S.tests.desc.q = !has("ds") ? "0" : has("al") ? "" : (isNum(d.ds) ? String(d.ds) : "0");
   if (d.nec === "d") S.acred = "con"; else if (d.nec === "p") S.acred = "sin";
   if (d.eq === "c" || d.eq === "u") TESTS.forEach(t => S.tests[t[0]].w = d.eq === "c" ? "con" : "ui");
-  const pm = {o:"obra", p:"prueba", m:"metro", j:"jornada"}; if (pm[d.pr]) S.mode = pm[d.pr];
+  const pm = {o:"obra", p:"prueba", m:"metro", j:"jornada"}; if (pm[d.pr] && !(d.pr === "o" && S.mode === "tarifa")) S.mode = pm[d.pr];
   if (S.yaAcred === "no" && S.acred === "con") S.acred = "sin";
   if (Array.isArray(d.gr) && d.gr.length) {
     S.cmp = d.gr.map(g => ({dn:String(g[0] ?? ""), n:String(g[1] ?? ""), L:String(g[2] ?? ""), di:String(g[3] ?? "")}));

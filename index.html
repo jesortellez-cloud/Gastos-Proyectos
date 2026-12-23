@@ -93,6 +93,7 @@ h2{font-size:17px;margin:0 0 6px}
 .sum{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:15px}
 .sum.f{font-weight:700;border-top:1px solid var(--line);padding-top:8px}
 .granT small{display:block;font-size:13px;font-weight:400;opacity:.9}
+.tn{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.tn th,.tn td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line)}.tn th{color:var(--muted);font-weight:400;font-size:12px}
 .chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);margin:0 0 12px}
 .chk input{width:22px;height:22px;flex:none}
 </style>
@@ -132,6 +133,8 @@ h2{font-size:17px;margin:0 0 6px}
   <div id="preEdit" class="hidden"></div>
 </section>
 
+<section id="v-neg" class="hidden"><div id="negCuerpo"></div></section>
+
 <section id="v-rep" class="hidden">
   <div class="card">
     <h2>Reporte para contabilidad</h2>
@@ -167,7 +170,7 @@ h2{font-size:17px;margin:0 0 6px}
   </div>
   <div class="card">
     <h2>Respaldo</h2>
-    <p class="muted" style="margin-top:0">Guarda tus presupuestos y cotizaciones en un archivo, o pásalos a otro celular. No incluye los tickets.</p>
+    <p class="muted" style="margin-top:0">Guarda presupuestos, cotizaciones, sueldos y costos en un archivo, o pásalos a otro celular. No incluye los tickets.</p>
     <div class="row"><button class="btn2" onclick="respaldar()">Guardar respaldo</button><button class="btn2" onclick="$('fRes').click()">Cargar respaldo</button></div>
     <input type="file" id="fRes" class="hidden" onchange="if(this.files[0])restaurar(this.files[0]);this.value=''">
   </div>
@@ -209,7 +212,7 @@ async function saveCfg(){await p(tx('cfg','readwrite').put(cfg,'cfg'))}
 async function init(){
   await abrirDB();
   const g=await p(tx('cfg','readonly').get('cfg')); if(g) cfg=Object.assign(cfg,g);
-  await cargarPres();
+  await cargarPres(); await cargarNeg();
   $('fecha').value=hoy(); $('rDesde').value=hoy(); $('rHasta').value=hoy();
   pintarCfg(); pintarCats(); pintarProy(); await pintarHoy();
   ['rDesde','rHasta','rProy'].forEach(i=>$(i).onchange=pintarRep);
@@ -218,7 +221,7 @@ async function init(){
   else if(location.hash==='#presupuesto'){history.replaceState(null,'',location.pathname);ver('pre')}
 }
 
-function ver(v){['add','pre','rep','cfg'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='rep')pintarRep();if(v==='pre')pintarPre();window.scrollTo(0,0)}
+function ver(v){['add','pre','neg','rep','cfg'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='neg'?'pre':v)));if(v==='rep')pintarRep();if(v==='pre')pintarPre();if(v==='neg')pintarNeg();window.scrollTo(0,0)}
 
 function pintarCfg(){
   $('who').textContent=cfg.nombre||'Configura tu nombre';
@@ -482,7 +485,7 @@ function pintarPre(){
   const b=preSel();
   $('preLista').classList.toggle('hidden',!!b);$('preEdit').classList.toggle('hidden',!b);
   if(b){pintarEditor(b);return}
-  $('preLista').innerHTML='<div class="card"><h2>Presupuestos</h2>'+(pres.length?pres.map(x=>`<div class="item"><div class="t" onclick="abrirPre('${x.id}')"><b>${esc(x.proyecto||'Sin proyecto')}</b><span>${esc(x.destino||'Sin destino')} · ${rango(x)}</span></div><div class="m" onclick="abrirPre('${x.id}')">${money(calc(x).total)}</div><button class="del" aria-label="Borrar" onclick="borrarPre('${x.id}')">✕</button></div>`).join(''):'<p class="muted">Aún no hay presupuestos. Crea uno antes de salir a proyecto.</p>')+'<div style="height:12px"></div><button class="btn" onclick="nuevoPre()">+ Nuevo presupuesto</button></div>';
+  $('preLista').innerHTML='<div class="card"><h2>Presupuestos</h2>'+(pres.length?pres.map(x=>`<div class="item"><div class="t" onclick="abrirPre('${x.id}')"><b>${esc(x.proyecto||'Sin proyecto')}</b><span>${esc(x.destino||'Sin destino')} · ${rango(x)}</span></div><div class="m" onclick="abrirPre('${x.id}')">${money(calc(x).total)}</div><button class="del" aria-label="Borrar" onclick="borrarPre('${x.id}')">✕</button></div>`).join(''):'<p class="muted">Aún no hay presupuestos. Crea uno antes de salir a proyecto.</p>')+'<div style="height:12px"></div><button class="btn" onclick="nuevoPre()">+ Nuevo presupuesto</button></div><div class="card"><h2>📈 Precio y punto de equilibrio</h2><p class="muted" style="margin-top:0">Cuántos tramos al mes necesitas, cuánto cobrar y cuánto ganas.</p><button class="btn2" style="width:100%" onclick="ver(\'neg\')">Abrir</button></div>';
 }
 function abrirPre(id){preAct=id;abiertos.clear();abiertos.add('viaje');pintarPre();window.scrollTo(0,0)}
 function nuevoPre(res){
@@ -684,9 +687,94 @@ async function preExcel(){
   const m='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   await compartir(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:m}),preArchivo(b,'xlsx'),m,`Presupuesto ${b.proyecto}: ${money(solo?c.viaje:c.total)}`);
 }
+/* ---------- Precio y punto de equilibrio ---------- */
+const NCOST=[
+['tras','Gasolina, casetas y estacionamiento','obra',656],['desv','Desgaste del vehículo','obra',475],['mate','Materiales que se gastan','obra',500],['otro','Otros gastos','obra',0],['info','Informe (si quien ejecuta no está en nómina)','obra',2700],['revi','Revisión del sustituto (si no está en nómina)','obra',1000],
+['ejed','Quien ejecuta (si no está en nómina)','dia',1800],['ayud','Ayudante (si no está en nómina)','dia',800],['comi','Comida e hidratación','dia',740],['gene','Gasolina del generador','dia',420],['desq','Desgaste de equipo','dia',410],['segu','Seguridad: detector, trípode, etc.','dia',1100],
+['hosp','Hospedaje de todo el equipo','noche',1800],['cons','Consumibles y tapones','tramo',210],['capt','Captura de registros (si no está en nómina)','tramo',112.5]];
+const NDEF=()=>({c:Object.fromEntries(NCOST.map(x=>[x[0],{v:x[3],s:'est'}])),tpd:5,dias:12,fijos:17000,acred:false,fijosA:9000,imprev:10,util:25,n:21,p1:17000,p2:5340,eje:'dia',sus:'obra',ayu:'dia',sEje:'',sSus:30000,sAyu:13000,neto:false,mes:'',real:{proy:'',tramos:'',dias:'',noches:''}});
+let neg=null;
+async function cargarNeg(){const g=await p(tx('cfg','readonly').get('negocio')),d=NDEF();neg=g?{...d,...g,c:{...d.c,...g.c}}:d}
+const guardarNeg=()=>p(tx('cfg','readwrite').put(neg,'negocio')).catch(()=>toast('No se pudo guardar'));
+/* Nómina con tarifa ISR y cuotas IMSS-Infonavit 2026; ISN 3 %, 15 días de aguinaldo */
+const UMA=117.31,FI=1.0493,TISR=[[.01,0,.0192],[844.6,16.22,.064],[7168.52,420.95,.1088],[12598.03,1011.68,.16],[14644.65,1339.14,.1792],[17533.65,1856.84,.2136],[35362.84,5665.16,.2352],[55736.69,10457.09,.3],[106410.51,25659.23,.32]];
+const sbc=g=>Math.min(g/30.4*FI,25*UMA);
+function costoNomina(g){if(!g)return 0;const s=sbc(g),r=s/UMA,ce=r>4?.07513:r>3.5?.06613:.05713;return g*FI+30.4*(.204*UMA+.011*Math.max(0,s-3*UMA)+s*(.140984+ce))+.03*g*FI}
+function netoDe(g){const t=TISR.filter(x=>g>=x[0]).pop()||TISR[0],s=sbc(g);return g-(t[1]+(g-t[0])*t[2])-30.4*(s*.02375+.004*Math.max(0,s-3*UMA))}
+function brutoDe(n){let a=n,b=n*2;for(let i=0;i<40;i++){const m=(a+b)/2;netoDe(m)<n?a=m:b=m}return b}
+function modelo(o){
+  const x={...neg,...o},v=k=>num(x.c[k].v),nE=x.eje==='mes',nS=x.sus==='mes',nA=x.ayu==='mes';
+  const bE=x.neto?brutoDe(num(x.sEje)):num(x.sEje);
+  const nom=(nE&&num(x.sEje)?costoNomina(bE):0)+(nS?costoNomina(num(x.sSus)):0)+(nA?costoNomina(num(x.sAyu)):0);
+  const fijo=nom+num(x.fijos)+(x.acred?num(x.fijosA):0),im=1+num(x.imprev)/100,tpd=Math.max(num(x.tpd),.1),dc=Math.max(num(x.dias),1),u=1+num(x.util)/100;
+  const d=n=>Math.max(1,Math.ceil(n/tpd-1e-9));
+  const variable=n=>im*(v('tras')+v('desv')+v('mate')+v('otro')+(nE?0:v('info'))+(nS?0:v('revi'))+d(n)*((nE?0:v('ejed'))+(nA?0:v('ayud'))+v('comi')+v('gene')+v('desq')+v('segu'))+(d(n)-1)*v('hosp')+n*(v('cons')+(nE?0:v('capt'))));
+  const costo=n=>variable(n)+fijo/dc*d(n),tarifa=n=>num(x.p1)+num(x.p2)*(n-1);
+  const N=Math.max(1,Math.round(num(x.n))),pr=tarifa(N)/N,va=variable(N)/N,be=pr>va?Math.ceil(fijo/(pr-va)-1e-9):Infinity,mu=pr/u-va,bu=mu>0?Math.ceil(fijo/mu-1e-9):Infinity;
+  return {bE,nom,fijo,costo,tarifa,d,N,pr,va,be,bu,u,cap:Math.floor(dc/d(N)*N+1e-9),faltaSueldo:nE&&!num(x.sEje),min1:Math.ceil(costo(1)*u/500)*500};
+}
+const NU={obra:'por obra',dia:'por día de campo',noche:'por noche',tramo:'por tramo'};
+function pintarNeg(){
+  const x=neg,C=(et,k,o={})=>`<div><label>${et}</label><input data-n="${k}" aria-label="${esc(et)}" type="number" inputmode="decimal" min="0" step="any" value="${esc(x[k]??'')}" placeholder="${o.ph||''}"></div>`;
+  const D=(id,t,h)=>`<details class="card sec" data-g="${id}" ${abiertos.has(id)?'open':''}><summary><span class="ti">${t}<small data-ns="${id}"></small></span></summary><div class="cu">${h}</div></details>`;
+  const rol=(k,sk,t,uno,ph)=>`<div class="linea"><div class="row"><div><label>${t}</label><select data-n="${k}" aria-label="${t}"><option value="${uno}" ${x[k]===uno?'selected':''}>${uno==='obra'?'Se paga por obra':'Se paga por día'}</option><option value="mes" ${x[k]==='mes'?'selected':''}>En nómina</option></select></div>${C('Sueldo al mes ($)',sk,{ph})}</div></div>`;
+  const pr=[...new Set(cfg.proyectos)];
+  $('negCuerpo').innerHTML=`
+  <button class="btn2" style="margin-bottom:12px" onclick="preAct=null;ver('pre')">‹ Presupuestos</button>
+  <div class="card"><h2>Punto de equilibrio</h2><div id="nRes"></div></div>
+  <div class="card"><h2>¿Y si este mes hacemos…?</h2>${C('Tramos cobrados en el mes','mes',{ph:'Ej. 21'})}<div id="nMes"></div></div>
+  ${D('nsue','👷 Sueldos y gastos fijos',`<label>Etapa de la empresa</label><div class="chips">${[['dia','obra','dia','Arranque'],['mes','obra','dia','Yo en nómina'],['mes','mes','mes','Equipo completo']].map(e=>`<button class="chip ${x.eje===e[0]&&x.sus===e[1]&&x.ayu===e[2]?'on':''}" onclick="etapa('${e[0]}','${e[1]}','${e[2]}')">${e[3]}</button>`).join('')}</div>
+    ${rol('eje','sEje','Quien ejecuta','dia','Escribe el sueldo')}<label class="chk" style="margin-top:10px"><input type="checkbox" data-n="neto" ${x.neto?'checked':''}> Ese sueldo es neto (libre de impuestos)</label>
+    ${rol('sus','sSus','Gerente técnico sustituto','obra')}${rol('ayu','sAyu','Ayudante','dia')}
+    <div class="linea"><div class="row">${C('Gastos fijos al mes ($)','fijos')}${C('Días de campo al mes','dias')}</div>
+    <label class="chk" style="margin-top:12px"><input type="checkbox" data-n="acred" ${x.acred?'checked':''}> Ya acreditados: sumar</label>${C('Fijos extra por acreditación al mes ($)','fijosA')}</div><div class="muted" id="nNom" style="margin-top:8px"></div>`)}
+  ${D('nreal','🎯 Usar gastos reales de un proyecto',`<p class="muted" style="margin:6px 0 0">Toma los tickets guardados en este celular y reemplaza los estimados. Donde no haya tickets, se queda lo que ya estaba.</p>
+    <label>Proyecto</label><select id="nProy" onchange="realDatos(this.value)"><option value="">Elegir…</option>${pr.map(q=>`<option ${q===x.real.proy?'selected':''}>${esc(q)}</option>`).join('')}</select>
+    <div class="row"><div><label>Tramos</label><input id="nT" type="number" inputmode="decimal" value="${esc(x.real.tramos)}"></div><div><label>Días de campo</label><input id="nD" type="number" inputmode="decimal" value="${esc(x.real.dias)}"></div><div><label>Noches</label><input id="nN" type="number" inputmode="decimal" value="${esc(x.real.noches)}"></div></div>
+    <div style="height:12px"></div><button class="btn" onclick="usarReal()">Actualizar costos</button>`)}
+  ${D('ncos','🧾 Costos por salida',NCOST.map(q=>`<div class="linea"><div class="row"><div><label>${q[1]}, ${NU[q[2]]} ($)</label><input data-c="${q[0]}" aria-label="${q[1]}" type="number" inputmode="decimal" min="0" step="any" value="${esc(x.c[q[0]].v)}"></div></div><div class="muted" data-cs="${q[0]}"></div></div>`).join('')+`<div class="row">${C('Tramos por día','tpd')}${C('Imprevistos (%)','imprev')}</div><div style="height:12px"></div><button class="btn2" style="width:100%" onclick="reiniciarNeg()">Volver a los estimados</button>`)}
+  <div class="card"><h2>Tarifa</h2><div class="row">${C('Primer tramo ($)','p1')}${C('Cada adicional ($)','p2')}</div><div class="row">${C('Tramos de una obra típica','n')}${C('Utilidad sobre costo (%)','util')}</div>
+    <div id="nSug"></div><div style="overflow-x:auto"><table class="tn"><thead><tr><th>Tramos</th><th>Costo</th><th>Mínimo</th><th>Tarifa</th><th>Por tramo</th></tr></thead><tbody id="nTab"></tbody></table></div>
+    <p class="muted">Sin IVA. En rojo, la tarifa queda abajo del mínimo con utilidad.</p><button class="btn" onclick="tarifaACotizador()">Usar esta tarifa en el cotizador</button></div>`;
+  document.querySelectorAll('#negCuerpo details').forEach(d=>d.addEventListener('toggle',()=>d.open?abiertos.add(d.dataset.g):abiertos.delete(d.dataset.g)));
+  totNeg();
+}
+function totNeg(){
+  const m=modelo(),fin=n=>Number.isFinite(n)?n:'No alcanza',L=(a,b,f)=>`<div class="sum ${f?'f':''}"><span>${a}</span><span>${b}</span></div>`,uso=m.be/m.cap;
+  $('nRes').innerHTML=(m.faltaSueldo?'<p class="pas" style="margin:0 0 8px">Falta el sueldo de quien ejecuta, en «Sueldos y gastos fijos».</p>':'')+`<div style="font-size:30px;font-weight:700">${fin(m.be)}${Number.isFinite(m.be)?' tramos al mes':''}</div><div class="muted">${Number.isFinite(m.be)?'Con eso no ganas ni pierdes.':'La tarifa no cubre ni el costo de salir.'}</div>`+(Number.isFinite(m.be)?`<div class="barra ${uso>1?'pas':''}" style="margin:10px 0 4px"><i style="width:${Math.min(100,uso*100)}%"></i></div><div class="muted ${uso>1?'pas':''}">${Math.round(uso*100)}% de lo que puede una cuadrilla (${m.cap} tramos)</div>`+L('Facturación sin IVA',money(m.be*m.pr))+L('Obras típicas al mes',cant(Math.round(m.be/m.N*10)/10)):'')+L('Costo fijo mensual',money(m.fijo))+L('Deja cada tramo',money(m.pr-m.va))+L(`Para ganar ${num(neg.util)}% sobre el costo`,Number.isFinite(m.bu)?m.bu+' tramos':'No alcanza',1);
+  const q=num(neg.mes),g=q*(m.pr-m.va)-m.fijo;$('nMes').innerHTML=q?`<div class="sum f ${g<0?'pas':''}"><span>${g<0?'Pérdida':'Ganancia'} del mes</span><span>${money(Math.abs(g))}</span></div>`+(q>m.cap?`<p class="muted pas">Son más tramos de los que puede hacer una cuadrilla (${m.cap}).</p>`:''):'';
+  $('nNom').textContent=`Nómina con cuotas, aguinaldo e impuesto: ${money(m.nom)} al mes.`+(neg.neto&&num(neg.sEje)?` Para ese neto, el bruto es de unos ${money(m.bE)}.`:'')+' Cálculo con tablas de 2026; valídalo con tu contador.';
+  NCOST.forEach(c=>{const s=neg.c[c[0]].s;const e=document.querySelector(`[data-cs="${c[0]}"]`);e.textContent=s==='est'?'Estimado':s==='mano'?'Capturado por ti':s;e.style.color=s==='est'?'var(--est)':''});
+  document.querySelector('[data-ns=ncos]').textContent=`${NCOST.filter(c=>neg.c[c[0]].s==='est').length} de ${NCOST.length} son estimados`;
+  $('nSug').innerHTML=`<p class="muted">Primer tramo sugerido con tus costos: <b>${money(m.min1)}</b>. <button class="okb gris" onclick="neg.p1=${m.min1};guardarNeg();pintarNeg()">Usarlo</button></p>`;
+  $('nTab').innerHTML=[...new Set([1,3,5,10,m.N])].sort((a,b)=>a-b).map(n=>{const c=m.costo(n),t=m.tarifa(n),e=v=>'$'+Math.round(v).toLocaleString('es-MX');return `<tr class="${t<c*m.u-.5?'pas':''}"><td>${n}</td><td>${e(c)}</td><td>${e(c*m.u)}</td><td><b>${e(t)}</b></td><td>${e(t/n)}</td></tr>`}).join('');
+}
+$('negCuerpo').addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.c)neg.c[t.dataset.c]={v:t.value,s:'mano'};
+  else if(t.dataset.n)neg[t.dataset.n]=t.type==='checkbox'?t.checked:t.value;else return;
+  guardarNeg();if(t.tagName==='SELECT')pintarNeg();else totNeg()});
+function etapa(a,b,c){Object.assign(neg,{eje:a,sus:b,ayu:c});guardarNeg();pintarNeg()}
+function reiniciarNeg(){if(!confirm('¿Volver a los costos estimados? Se pierden los reales y los que capturaste.'))return;neg.c=NDEF().c;neg.tpd=5;guardarNeg();pintarNeg()}
+function realDatos(q){const b=pres.find(y=>y.proyecto===q)||{};$('nT').value=b.pruebas||'';$('nD').value=b.jornadas||'';$('nN').value=b.noches||''}
+async function usarReal(){
+  const q=$('nProy').value,T=num($('nT').value),d=num($('nD').value),nn=num($('nN').value);
+  if(!q||!T||!d){toast('Elige proyecto y pon tramos y días de campo');return}
+  const G=resumen((await todos()).filter(y=>y.proyecto===q)),s=(...k)=>k.reduce((a,y)=>a+(G[y]||0),0);
+  if(!Object.keys(G).length){toast('Ese proyecto no tiene gastos en este celular');return}
+  const pon=(k,v)=>{if(v>0)neg.c[k]={v:r2(v),s:'Real de '+q}};
+  pon('tras',s('Gasolina','Caseta','Estacionamiento','Vehículo'));pon('mate',s('Material','Equipo'));pon('comi',s('Comida','Hidratación')/d);pon('gene',s('Generador')/d);pon('segu',s('Seguridad')/d);if(nn)pon('hosp',s('Hospedaje')/nn);
+  const ya=['Gasolina','Caseta','Estacionamiento','Vehículo','Material','Equipo','Comida','Hidratación','Generador','Seguridad','Hospedaje','Personal'];pon('otro',Object.entries(G).filter(([k])=>!ya.includes(k)).reduce((a,[,v])=>a+v,0)+(nn?0:s('Hospedaje')));
+  neg.tpd=r2(T/d);neg.real={proy:q,tramos:T,dias:d,noches:nn};abiertos.add('ncos');await guardarNeg();pintarNeg();
+  toast('Costos actualizados con '+q);
+  if(s('Personal'))alert(`Hay ${money(s('Personal'))} de Personal en ese proyecto. No los repartí solo: captúralos en «Quien ejecuta» o «Ayudante».`);
+}
+function tarifaACotizador(){
+  const S=leer('cotizador-hermeticidad-v2')||{};S.pBase=String(num(neg.p1));S.pAdic=String(num(neg.p2));S.minimo=S.pBase;S.mode='tarifa';S.tarV=1;
+  try{localStorage.setItem('cotizador-hermeticidad-v2',JSON.stringify(S));toast('Tarifa lista en Cotizar')}catch(e){toast('No se pudo pasar la tarifa')}
+}
 /* ---------- Respaldo ---------- */
 async function respaldar(){
-  await preCola;const d={app:'gastos-proyecto',v:1,pres,cfg,cot:{actual:localStorage.getItem('cotizador-hermeticidad-v2'),resumen:localStorage.getItem('cotizador-resumen'),lista:localStorage.getItem('cotizaciones-app')}};
+  await preCola;const d={app:'gastos-proyecto',v:1,pres,cfg,neg,cot:{actual:localStorage.getItem('cotizador-hermeticidad-v2'),resumen:localStorage.getItem('cotizador-resumen'),lista:localStorage.getItem('cotizaciones-app')}};
   await compartir(new Blob([JSON.stringify(d)],{type:'text/plain'}),`Respaldo_presupuestos_${hoy()}.txt`,'text/plain','Respaldo de presupuestos y cotizaciones');
 }
 async function restaurar(f){
@@ -697,6 +785,7 @@ async function restaurar(f){
   ['proyectos','cats'].forEach(k=>((d.cfg||{})[k]||[]).forEach(x=>{if(!cfg[k].includes(x))cfg[k].push(x)}));
   const c=d.cot||{};if(c.lista){const n=JSON.parse(c.lista),fs=new Set(n.map(x=>x.id));localStorage.setItem('cotizaciones-app',JSON.stringify([...n,...(leer('cotizaciones-app')||[]).filter(x=>!fs.has(x.id))]))}
   if(c.actual&&!localStorage.getItem('cotizador-hermeticidad-v2')){localStorage.setItem('cotizador-hermeticidad-v2',c.actual);if(c.resumen)localStorage.setItem('cotizador-resumen',c.resumen)}
+  if(d.neg){neg={...NDEF(),...d.neg};await guardarNeg()}
   await saveCfg();await guardarPres();pintarCats();pintarProy();pintarCfg();preAct=null;ver('pre');toast('Respaldo cargado');
 }
 

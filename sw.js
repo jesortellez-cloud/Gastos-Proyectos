@@ -1,4 +1,4 @@
-const CACHE='gastos-v3';
+const CACHE='gastos-v5';
 const FILES=['./','./index.html','./cotizador.html','./manifest.json','./icon-192.png','./icon-512.png',
 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
