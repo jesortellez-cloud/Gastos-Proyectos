@@ -54,6 +54,21 @@ nav button.on{color:var(--pri);font-weight:700}
 .toast.show{opacity:1}
 .del{background:none;color:var(--bad);padding:6px 8px;font-size:20px}
 h2{font-size:17px;margin:0 0 6px}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hd span{font-weight:700;white-space:nowrap}
+.linea{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+.linea .row{align-items:flex-end}
+.linea .del,.linea .pick{flex:0 0 auto}
+.pick{background:var(--chip);color:var(--ink);padding:12px 14px}
+.pick.on{background:var(--pri);color:var(--pri-ink)}
+.row>div{min-width:0}
+.granT{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--pri);color:var(--pri-ink);border-radius:14px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:19px;margin-bottom:12px;z-index:4}
+.barra{height:8px;border-radius:4px;background:var(--chip);overflow:hidden;margin-top:4px}
+.barra i{display:block;height:100%;background:var(--pri)}
+.barra.pas i{background:var(--bad)}
+.cmp{padding:8px 0;font-size:15px}
+.cmp .hd span{font-weight:400;font-size:14px}
+.pas{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -84,6 +99,11 @@ h2{font-size:17px;margin:0 0 6px}
     <div id="hoyList"></div>
     <div class="tot"><span>Total del día</span><span id="hoyTot">$0.00</span></div>
   </div>
+</section>
+
+<section id="v-pre" class="hidden">
+  <div id="preLista"></div>
+  <div id="preEdit" class="hidden"></div>
 </section>
 
 <section id="v-rep" class="hidden">
@@ -130,6 +150,7 @@ h2{font-size:17px;margin:0 0 6px}
 
 <nav>
   <button class="on" data-v="add" onclick="ver('add')"><span class="i">📷</span>Capturar</button>
+  <button data-v="pre" onclick="preAct=null;ver('pre')"><span class="i">🧮</span>Presupuesto</button>
   <button data-v="rep" onclick="ver('rep')"><span class="i">📤</span>Reporte</button>
   <button data-v="cfg" onclick="ver('cfg')"><span class="i">⚙️</span>Ajustes</button>
 </nav>
@@ -155,13 +176,14 @@ async function saveCfg(){await p(tx('cfg','readwrite').put(cfg,'cfg'))}
 async function init(){
   await abrirDB();
   const g=await p(tx('cfg','readonly').get('cfg')); if(g) cfg=Object.assign(cfg,g);
+  await cargarPres();
   $('fecha').value=hoy(); $('rDesde').value=hoy(); $('rHasta').value=hoy();
   pintarCfg(); pintarCats(); pintarProy(); await pintarHoy();
   ['rDesde','rHasta','rProy'].forEach(i=>$(i).onchange=pintarRep);
   if(!cfg.nombre){ver('cfg');toast('Primero pon tu nombre')}
 }
 
-function ver(v){['add','rep','cfg'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='rep')pintarRep();window.scrollTo(0,0)}
+function ver(v){['add','pre','rep','cfg'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='rep')pintarRep();if(v==='pre')pintarPre();window.scrollTo(0,0)}
 
 function pintarCfg(){
   $('who').textContent=cfg.nombre||'Configura tu nombre';
@@ -225,10 +247,10 @@ async function pintarRep(){
 }
 
 function nombreArchivo(ext){const d=$('rDesde').value,h=$('rHasta').value;const per=d===h?d:d+'_a_'+h;return `Gastos_${per}_${(cfg.nombre||'sin-nombre').replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ]+/g,'-')}.${ext}`}
-async function compartir(blob,name,mime){
+async function compartir(blob,name,mime,texto){
   const file=new File([blob],name,{type:mime});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
-    try{await navigator.share({files:[file],title:name,text:'Reporte de gastos – '+(cfg.nombre||'')});return}catch(e){if(e.name==='AbortError')return}
+    try{await navigator.share({files:[file],title:name,text:texto||'Reporte de gastos – '+(cfg.nombre||'')});return}catch(e){if(e.name==='AbortError')return}
   }
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
   toast('Archivo descargado');
@@ -287,6 +309,199 @@ async function hacerExcel(){
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Gastos');XLSX.utils.book_append_sheet(wb,rs,'Resumen');
   const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
   await compartir(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),nombreArchivo('xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+/* ---------- Presupuestos ---------- */
+let pres=[], preAct=null, preCola=Promise.resolve();
+const num=v=>Math.max(0,parseFloat(v)||0);
+const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
+async function cargarPres(){pres=(await p(tx('cfg','readonly').get('presupuestos')))||[]}
+function guardarPres(){preCola=preCola.then(()=>p(tx('cfg','readwrite').put(pres,'presupuestos'))).catch(()=>toast('No se pudo guardar el presupuesto'));return preCola}
+const preSel=()=>pres.find(x=>x.id===preAct);
+
+function lineas(b){
+  const L=[],v=num(b.vehiculos),pe=num(b.personas),di=num(b.dias);
+  const add=(cat,concepto,cant,unidad,pu)=>{cant=r2(cant);pu=r2(pu);L.push({cat,concepto,cant,unidad,pu,imp:r2(cant*pu)})};
+  const h=b.hosp[b.hospSel];
+  if(h)add('Hospedaje',(h.nombre||'Hospedaje')+` (${num(h.cuartos)} cuarto(s) x ${num(b.noches)} noche(s))`,num(h.cuartos)*num(b.noches),'cuarto-noche',num(h.tarifa));
+  const km=num(b.km)*2+num(b.kmLocal)*di, re=num(b.rend);
+  add('Gasolina',`${r2(km).toLocaleString('es-MX')} km por vehículo x ${v} vehículo(s), ${re} km/l`,re?km*v/re:0,'litro',num(b.precioL));
+  b.casetas.forEach(c=>add('Caseta',(c.nombre||'Caseta')+` (${num(c.cruces)} cruce(s) x ${v} vehículo(s))`,num(c.cruces)*v,'cruce',num(c.costo)));
+  add('Comida',`${pe} persona(s) x ${di} día(s)`,pe*di,'persona-día',num(b.comida));
+  b.otros.forEach(o=>add(o.cat||'Otro',o.nombre||o.cat||'Otro',num(o.cant),'unidad',num(o.pu)));
+  return L;
+}
+function calc(b){
+  const L=lineas(b),porCat={};L.forEach(l=>porCat[l.cat]=r2((porCat[l.cat]||0)+l.imp));
+  const sub=r2(L.reduce((s,l)=>s+l.imp,0)),imp=r2(sub*num(b.imprev)/100);
+  return {L,porCat,sub,imp,total:r2(sub+imp)};
+}
+function faltan(b){
+  const c=calc(b).porCat,f=[];
+  if(!c.Hospedaje&&num(b.noches)>0)f.push('hospedaje');
+  if(!c.Gasolina)f.push('gasolina');
+  if(!c.Caseta)f.push('casetas');
+  if(!c.Comida)f.push('comida');
+  return f;
+}
+const rango=b=>b.salida&&b.regreso?fechaTxt(b.salida)+' al '+fechaTxt(b.regreso):'Sin fechas';
+
+function pintarPre(){
+  const b=preSel();
+  $('preLista').classList.toggle('hidden',!!b);$('preEdit').classList.toggle('hidden',!b);
+  if(b){pintarEditor(b);return}
+  $('preLista').innerHTML='<div class="card"><h2>Presupuestos</h2>'+(pres.length?pres.map(x=>`<div class="item"><div class="t" onclick="abrirPre('${x.id}')"><b>${esc(x.proyecto||'Sin proyecto')}</b><span>${esc(x.destino||'Sin destino')} · ${rango(x)}</span></div><div class="m" onclick="abrirPre('${x.id}')">${money(calc(x).total)}</div><button class="del" aria-label="Borrar" onclick="borrarPre('${x.id}')">✕</button></div>`).join(''):'<p class="muted">Aún no hay presupuestos. Crea uno antes de salir a proyecto.</p>')+'<div style="height:12px"></div><button class="btn" onclick="nuevoPre()">+ Nuevo presupuesto</button></div>';
+}
+function abrirPre(id){preAct=id;pintarPre();window.scrollTo(0,0)}
+function nuevoPre(){
+  const u=pres[0]||{};
+  const b={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),proyecto:cfg.ultProy&&cfg.proyectos.includes(cfg.ultProy)?cfg.ultProy:(cfg.proyectos[0]||''),origen:u.origen||'',destino:'',salida:'',regreso:'',dias:'',noches:'',personas:'',vehiculos:1,
+    hosp:[{nombre:'Hotel',cuartos:'',tarifa:''},{nombre:'Airbnb',cuartos:1,tarifa:''}],hospSel:0,
+    km:'',kmLocal:'',rend:u.rend||'',precioL:u.precioL||'',casetas:[{nombre:'',costo:'',cruces:2}],comida:u.comida||'',otros:[],imprev:10,nota:''};
+  pres.unshift(b);guardarPres();abrirPre(b.id);
+}
+function duplicarPre(){const b=JSON.parse(JSON.stringify(preSel()));b.id=Date.now()+'-'+Math.random().toString(36).slice(2,7);b.salida=b.regreso='';pres.unshift(b);guardarPres();abrirPre(b.id);toast('Copia creada: pon las fechas nuevas')}
+function borrarPre(id){if(!confirm('¿Borrar este presupuesto?'))return;pres=pres.filter(x=>x.id!==id);if(preAct===id)preAct=null;guardarPres();pintarPre()}
+async function preNuevoProy(){const n=(prompt('Nombre del proyecto:')||'').trim();if(!n)return;if(!cfg.proyectos.includes(n))cfg.proyectos.push(n);await saveCfg();pintarProy();pintarCfg();preSel().proyecto=n;guardarPres();pintarPre()}
+
+function campo(et,ruta,val,o={}){return `<div><label>${et}</label><input data-r="${ruta}" value="${esc(val??'')}" ${o.txt?'':o.fecha?'type="date"':'type="number" inputmode="decimal" min="0" step="any"'} placeholder="${esc(o.ph||'')}"></div>`}
+function pintarEditor(b){
+  const proys=[...new Set([...cfg.proyectos,b.proyecto].filter(Boolean))];
+  const T=(t,k)=>`<div class="hd"><h2>${t}</h2><span data-t="${k}"></span></div>`;
+  $('preEdit').innerHTML=`
+  <button class="btn2" style="margin-bottom:12px" onclick="preAct=null;pintarPre()">‹ Presupuestos</button>
+  <div class="card"><h2>Viaje</h2>
+    <label>Proyecto</label>
+    <div class="row"><select data-r="proyecto">${proys.length?proys.map(x=>`<option ${x===b.proyecto?'selected':''}>${esc(x)}</option>`).join(''):'<option value="">— Agrega un proyecto —</option>'}</select><button class="btn2" style="flex:0 0 auto" onclick="preNuevoProy()">+ Nuevo</button></div>
+    <div class="row">${campo('Sale de','origen',b.origen,{txt:1})}${campo('Destino','destino',b.destino,{txt:1})}</div>
+    <div class="row">${campo('Salida','salida',b.salida,{fecha:1})}${campo('Regreso','regreso',b.regreso,{fecha:1})}</div>
+    <div class="row">${campo('Días','dias',b.dias)}${campo('Noches','noches',b.noches)}</div>
+    <div class="row">${campo('Personas','personas',b.personas)}${campo('Vehículos','vehiculos',b.vehiculos)}</div>
+  </div>
+  <div class="card">${T('🏨 Hospedaje','Hospedaje')}
+    <p class="muted" style="margin:0">Captura varias opciones y marca la que entra al total.</p>
+    ${b.hosp.map((h,i)=>`<div class="linea">
+      <div class="row">${campo('Opción '+(i+1),`hosp.${i}.nombre`,h.nombre,{txt:1})}<button class="pick ${i===b.hospSel?'on':''}" onclick="elegirHosp(${i})">${i===b.hospSel?'✓ Elegida':'Elegir'}</button><button class="del" aria-label="Quitar" onclick="quitar('hosp',${i})">✕</button></div>
+      <div class="row">${campo('Cuartos / unidades',`hosp.${i}.cuartos`,h.cuartos)}${campo('Por noche, con imp. ($)',`hosp.${i}.tarifa`,h.tarifa)}</div>
+      <div class="muted" data-h="${i}" style="margin-top:6px"></div></div>`).join('')}
+    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('hosp')">+ Otra opción</button>
+  </div>
+  <div class="card">${T('⛽ Gasolina','Gasolina')}
+    <div class="row">${campo('Km de ida (solo ida)','km',b.km)}${campo('Km locales por día','kmLocal',b.kmLocal,{ph:'0'})}</div>
+    <div class="row">${campo('Rendimiento (km/l)','rend',b.rend)}${campo('Precio por litro ($)','precioL',b.precioL)}</div>
+    <div class="muted" id="gasTxt" style="margin-top:6px"></div>
+  </div>
+  <div class="card">${T('🛣️ Casetas','Caseta')}
+    <p class="muted" style="margin:0">2 cruces = ida y vuelta. Se multiplica por los vehículos.</p>
+    ${b.casetas.map((c,i)=>`<div class="linea"><div class="row">${campo('Caseta',`casetas.${i}.nombre`,c.nombre,{txt:1})}<button class="del" aria-label="Quitar" onclick="quitar('casetas',${i})">✕</button></div>
+      <div class="row">${campo('Costo por cruce ($)',`casetas.${i}.costo`,c.costo)}${campo('Cruces',`casetas.${i}.cruces`,c.cruces)}</div></div>`).join('')}
+    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('casetas')">+ Caseta</button>
+  </div>
+  <div class="card">${T('🍽️ Comida','Comida')}
+    ${campo('Por persona al día ($)','comida',b.comida)}
+  </div>
+  <div class="card"><div class="hd"><h2>📦 Otros gastos</h2><span id="otrosT"></span></div>
+    <p class="muted" style="margin:0">Renta de equipo, material, estacionamiento, etc.</p>
+    ${b.otros.map((o,i)=>`<div class="linea"><div class="row">${campo('Concepto',`otros.${i}.nombre`,o.nombre,{txt:1})}<button class="del" aria-label="Quitar" onclick="quitar('otros',${i})">✕</button></div>
+      <label>Tipo</label><select data-r="otros.${i}.cat">${[...new Set([...cfg.cats,o.cat])].map(c=>`<option ${c===o.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+      <div class="row">${campo('Cantidad',`otros.${i}.cant`,o.cant)}${campo('Precio unitario ($)',`otros.${i}.pu`,o.pu)}</div></div>`).join('')}
+    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('otros')">+ Agregar gasto</button>
+  </div>
+  <div class="card"><h2>Cierre</h2>
+    ${campo('Imprevistos (%)','imprev',b.imprev)}${campo('Notas (salen en el PDF)','nota',b.nota,{txt:1})}
+    <div class="tot" style="font-size:15px;font-weight:400"><span>Subtotal</span><span id="preSub"></span></div>
+    <div class="tot" style="font-size:15px;font-weight:400"><span>Imprevistos</span><span id="preImp"></span></div>
+    <div class="muted" id="preFalta" style="margin-top:8px"></div>
+  </div>
+  <div class="granT"><span>Total</span><span id="preTot"></span></div>
+  <div class="card">
+    <div class="row"><button class="btn" onclick="prePDF()">📄 PDF</button><button class="btn" onclick="preExcel()">📊 Excel</button></div>
+    <div style="height:8px"></div><button class="btn2" style="width:100%" onclick="duplicarPre()">Duplicar para otro viaje</button>
+  </div>
+  <div class="card" id="preCmp"></div>`;
+  totales();
+}
+$('preEdit').addEventListener('input',e=>{
+  const ruta=e.target.dataset.r;if(!ruta)return;const b=preSel();
+  const k=ruta.split('.');let o=b;for(const x of k.slice(0,-1))o=o[x];o[k[k.length-1]]=e.target.value;
+  if((ruta==='salida'||ruta==='regreso')&&b.salida&&b.regreso){
+    const n=Math.round((Date.parse(b.regreso)-Date.parse(b.salida))/864e5);
+    if(n>=0){b.noches=n;b.dias=n+1;document.querySelector('[data-r=noches]').value=n;document.querySelector('[data-r=dias]').value=n+1}
+    else toast('El regreso es antes de la salida');
+  }
+  guardarPres();totales();
+});
+function elegirHosp(i){preSel().hospSel=i;guardarPres();pintarPre()}
+function agregar(k){const b=preSel();b[k].push(k==='hosp'?{nombre:'',cuartos:1,tarifa:''}:k==='casetas'?{nombre:'',costo:'',cruces:2}:{nombre:'',cat:cfg.cats.includes('Material')?'Material':cfg.cats[0],cant:1,pu:''});guardarPres();pintarPre()}
+function quitar(k,i){const b=preSel();b[k].splice(i,1);if(k==='hosp'){if(i<b.hospSel)b.hospSel--;b.hospSel=Math.max(0,Math.min(b.hospSel,b.hosp.length-1))}guardarPres();pintarPre()}
+function totales(){
+  const b=preSel();if(!b)return;const c=calc(b);
+  const fijo=k=>r2(c.L.slice(0,c.L.length-b.otros.length).filter(l=>l.cat===k).reduce((s,l)=>s+l.imp,0));
+  document.querySelectorAll('#preEdit [data-t]').forEach(e=>e.textContent=money(fijo(e.dataset.t)));
+  $('otrosT').textContent=money(b.otros.length?c.L.slice(-b.otros.length).reduce((s,l)=>s+l.imp,0):0);
+  b.hosp.forEach((h,i)=>document.querySelector(`[data-h="${i}"]`).textContent=`${num(h.cuartos)} × ${num(b.noches)} noche(s) = ${money(num(h.cuartos)*num(b.noches)*num(h.tarifa))}`);
+  const g=c.L.find(l=>l.cat==='Gasolina');$('gasTxt').textContent=`Ida y vuelta más km locales: ${g.cant.toLocaleString('es-MX')} litros en total`;
+  $('preSub').textContent=money(c.sub);$('preImp').textContent=money(c.imp);$('preTot').textContent=money(c.total);
+  const f=faltan(b);$('preFalta').textContent=f.length?'Sin capturar: '+f.join(', ')+'.':'';
+  comparar(b);
+}
+async function comparar(b){
+  const g=(await todos()).filter(x=>x.proyecto===b.proyecto);
+  if(preAct!==b.id||!$('preCmp'))return;
+  const ps=pres.filter(x=>x.proyecto===b.proyecto),P={};let tp=0;
+  ps.forEach(x=>{const c=calc(x);tp+=c.total;Object.entries(c.porCat).forEach(([k,v])=>P[k]=(P[k]||0)+v)});
+  const G=resumen(g),tg=g.reduce((s,x)=>s+x.monto,0);
+  const fila=(k,ga,pr,neg)=>`<div class="cmp"><div class="hd">${neg?`<b>${k}</b>`:`<div>${esc(k)}</div>`}<span class="${ga>pr+.004?'pas':''}">${money(ga)} de ${money(pr)}</span></div><div class="barra ${ga>pr+.004?'pas':''}"><i style="width:${pr?Math.min(100,ga/pr*100):ga?100:0}%"></i></div></div>`;
+  const ks=[...new Set([...Object.keys(P),...Object.keys(G)])].filter(k=>P[k]||G[k]),dif=r2(tp-tg);
+  $('preCmp').innerHTML='<h2>Gastado contra presupuesto</h2>'+(g.length?ks.map(k=>fila(k,G[k]||0,P[k]||0)).join('')+fila('Total',tg,tp,true)+`<div class="tot"><span>${dif<0?'Te pasaste por':'Te queda'}</span><span class="${dif<0?'pas':''}">${money(Math.abs(dif))}</span></div>`:'<p class="muted">Cuando captures gastos de este proyecto, aquí verás cuánto llevas.</p>')+`<p class="muted">${ps.length>1?`Suma los ${ps.length} presupuestos de este proyecto. `:''}Solo cuenta gastos guardados en este celular. El total incluye imprevistos.</p>`;
+}
+const preArchivo=(b,ext)=>`Presupuesto_${[b.proyecto,b.salida].filter(Boolean).join('_').replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ_-]+/g,'-')||'proyecto'}.${ext}`;
+function preListo(b){const f=faltan(b);if(!calc(b).total){toast('Primero captura los costos');return false}return !f.length||confirm('Falta capturar: '+f.join(', ')+'. ¿Generar así?')}
+
+async function prePDF(){
+  const b=preSel();if(!preListo(b))return;const c=calc(b);
+  const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'letter'}),W=215.9,H=279.4,M=14;let y=36;
+  const salto=n=>{if(y+n>H-16){doc.addPage();y=20}};
+  const F=(neg,t)=>{doc.setFont('helvetica',neg?'bold':'normal');doc.setFontSize(t)};
+  doc.setFillColor(15,92,138);doc.rect(0,0,W,26,'F');doc.setTextColor(255);F(true,17);doc.text('Presupuesto de proyecto',M,13);
+  F(false,10);doc.text('Uso interno. Importes en pesos mexicanos.',M,20);doc.setTextColor(20);
+  const kv=(k,v)=>{F(true,11);doc.text(k,M,y);F(false,11);const t=doc.splitTextToSize(v,W-2*M-32);doc.text(t,M+32,y);y+=6*t.length};
+  kv('Proyecto:',b.proyecto||'Sin proyecto');kv('Ruta:',[b.origen,b.destino].filter(Boolean).join(' a ')||'Sin capturar');kv('Fechas:',`${rango(b)} (${num(b.dias)} días, ${num(b.noches)} noches)`);
+  kv('Equipo:',`${num(b.personas)} persona(s), ${num(b.vehiculos)} vehículo(s)`);kv('Elaboró:',`${cfg.nombre||'Sin nombre'}, ${fechaTxt(hoy())}`);y+=4;
+  const X={cat:M+1,con:M+27,cant:M+121,pu:M+154,imp:W-M-1};
+  const enc=()=>{doc.setFillColor(232,240,246);doc.rect(M,y-5,W-2*M,7.5,'F');F(true,9);doc.text('Tipo',X.cat,y);doc.text('Concepto',X.con,y);doc.text('Cantidad',X.cant,y,{align:'right'});doc.text('P. unitario',X.pu,y,{align:'right'});doc.text('Importe',X.imp,y,{align:'right'});y+=7.5};
+  enc();
+  c.L.filter(l=>l.imp>0).forEach(l=>{
+    F(false,9);const t=doc.splitTextToSize(l.concepto,72),k=doc.splitTextToSize(l.cat,24),n=Math.max(t.length,k.length);
+    if(y+4*n>H-16){doc.addPage();y=20;enc();F(false,9)}
+    doc.text(k,X.cat,y);doc.text(t,X.con,y);doc.text(l.cant.toLocaleString('es-MX'),X.cant,y,{align:'right'});doc.text(money(l.pu),X.pu,y,{align:'right'});doc.text(money(l.imp),X.imp,y,{align:'right'});
+    y+=4*n+1;doc.setDrawColor(221,227,232);doc.line(M,y-2,W-M,y-2);y+=3;
+  });
+  salto(30);y+=3;
+  const tt=(k,v,neg,t)=>{F(neg,t);doc.text(k,X.pu,y,{align:'right'});doc.text(money(v),X.imp,y,{align:'right'});y+=7};
+  tt('Subtotal',c.sub,false,10);tt(`Imprevistos (${num(b.imprev)}%)`,c.imp,false,10);tt('TOTAL',c.total,true,13);
+  if(num(b.personas)&&num(b.dias))tt('Por persona al día',c.total/num(b.personas)/num(b.dias),false,9);
+  const alt=b.hosp.filter((h,i)=>i!==b.hospSel&&num(h.tarifa)&&num(h.cuartos));
+  if(alt.length){salto(8+6*alt.length);y+=2;F(true,10);doc.text('Otras opciones de hospedaje (no incluidas)',M,y);y+=6;F(false,9);alt.forEach(h=>{doc.text(`${h.nombre||'Opción'}: ${num(h.cuartos)} x ${num(b.noches)} noches x ${money(num(h.tarifa))}`.slice(0,95),M,y);doc.text(money(num(h.cuartos)*num(b.noches)*num(h.tarifa)),X.imp,y,{align:'right'});y+=6})}
+  const f=faltan(b),nt=[f.length?'Sin capturar: '+f.join(', ')+'.':'',b.nota].filter(Boolean);
+  if(nt.length){F(false,9);const t=nt.flatMap(x=>doc.splitTextToSize(x,W-2*M));salto(10+4.5*t.length);y+=2;F(true,10);doc.text('Notas',M,y);y+=5.5;F(false,9);doc.text(t,M,y)}
+  await compartir(doc.output('blob'),preArchivo(b,'pdf'),'application/pdf',`Presupuesto ${b.proyecto}: ${money(c.total)}`);
+}
+async function preExcel(){
+  const b=preSel();if(!preListo(b))return;const c=calc(b),L=c.L.filter(l=>l.imp>0);
+  const A=[['Presupuesto de proyecto (uso interno)'],['Proyecto',b.proyecto],['Ruta',[b.origen,b.destino].filter(Boolean).join(' a ')],['Fechas',rango(b)],['Personas',num(b.personas)],['Vehículos',num(b.vehiculos)],['Elaboró',cfg.nombre],[],['Tipo','Concepto','Cantidad','Unidad','P. unitario','Importe']];
+  const i0=A.length+1;
+  L.forEach((l,i)=>A.push([l.cat,l.concepto,l.cant,l.unidad,l.pu,{t:'n',v:l.imp,f:`ROUND(C${i0+i}*E${i0+i},2)`}]));
+  const i1=A.length,s=i1+1;
+  A.push(['','','','','Subtotal',{t:'n',v:c.sub,f:`SUM(F${i0}:F${i1})`}]);
+  A.push(['','','','Imprevistos',num(b.imprev)/100,{t:'n',v:c.imp,f:`ROUND(F${s}*E${s+1},2)`}]);
+  A.push(['','','','','TOTAL',{t:'n',v:c.total,f:`F${s}+F${s+1}`}]);
+  const f=faltan(b);if(f.length||b.nota)A.push([]);if(f.length)A.push(['Sin capturar',f.join(', ')]);if(b.nota)A.push(['Notas',b.nota]);
+  const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=[{wch:14},{wch:52},{wch:10},{wch:13},{wch:12},{wch:14}];
+  for(let r=i0;r<=s+2;r++)['E','F'].forEach(k=>{const x=ws[k+r];if(x&&x.t==='n')x.z=k==='E'&&r===s+1?'0.0%':'"$"#,##0.00'});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Presupuesto');
+  const m='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  await compartir(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:m}),preArchivo(b,'xlsx'),m,`Presupuesto ${b.proyecto}: ${money(c.total)}`);
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
