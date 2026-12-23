@@ -1,0 +1,1485 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Cotizador de hermeticidad</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#15232c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Hoja de costos: misma familia visual que la guía de pruebas; ámbar = valores de ejemplo por reemplazar */
+  --paper:#f2f4f3; --card:#ffffff; --ink:#15232c; --muted:#5a6a73; --line:#d5dcdf; --soft:#e9eeef;
+  --ap:#1d6a96; --ap-soft:#e3eef5; --alc:#8a5a14; --alc-soft:#f4ecdf;
+  --ok:#2f7a45; --ok-soft:#e3f1e7; --bad:#b0352b; --warn:#9a6400; --warn-soft:#fbf0dc;
+  --c1:#1d6a96; --c2:#5b8fb0; --c3:#8a5a14; --c4:#c1914a; --c5:#4f6b5a; --c6:#7d8a91;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0f171c; --card:#16222a; --ink:#e3eaee; --muted:#9aabb4; --line:#2a3a44; --soft:#1d2b34;
+    --ap:#6fb2dc; --ap-soft:#18303f; --alc:#d9a75a; --alc-soft:#33281a;
+    --ok:#6cc68a; --ok-soft:#1a3324; --bad:#ef7a6e; --warn:#e6b04a; --warn-soft:#3a2e15;
+    --c1:#6fb2dc; --c2:#3f7fa6; --c3:#d9a75a; --c4:#a8793a; --c5:#7fa48c; --c6:#8d9aa1; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0f171c; --card:#16222a; --ink:#e3eaee; --muted:#9aabb4; --line:#2a3a44; --soft:#1d2b34;
+  --ap:#6fb2dc; --ap-soft:#18303f; --alc:#d9a75a; --alc-soft:#33281a;
+  --ok:#6cc68a; --ok-soft:#1a3324; --bad:#ef7a6e; --warn:#e6b04a; --warn-soft:#3a2e15;
+  --c1:#6fb2dc; --c2:#3f7fa6; --c3:#d9a75a; --c4:#a8793a; --c5:#7fa48c; --c6:#8d9aa1; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--f-body)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:32px;font-weight:700} h2{font-size:20px;font-weight:600} h3{font-size:16px;font-weight:600}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ap);outline-offset:2px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+header{padding:28px 0 18px;border-bottom:1px solid var(--line)}
+.eyebrow{font:500 12px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.lede{max-width:80ch;color:var(--muted);margin:8px 0 0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.btn{font:600 13px/1 var(--f-body);padding:10px 14px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--card);cursor:pointer;text-decoration:none;display:inline-block}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.pdf{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.ex-key{font-size:12.5px;display:inline-flex;gap:6px;align-items:center;color:var(--muted)}
+.ex-key i{display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--warn-soft);border:1px solid var(--warn)}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;padding:20px 0 40px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.panel-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--soft)}
+.panel-h .step{font:600 12px/1 var(--f-mono);color:var(--muted)}
+.panel-b{padding:14px 16px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px}
+.fld{display:grid;gap:4px;font-size:12.5px;color:var(--muted);align-content:start}
+.fld.wide{grid-column:1/-1}
+.fld .in{display:flex;align-items:center;border:1px solid var(--line);border-radius:6px;background:var(--card);overflow:hidden}
+.fld .in.ex{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.fld input,.fld select,.fld textarea{font:500 14px/1.3 var(--f-mono);padding:8px 9px;border:0;background:transparent;color:var(--ink);width:100%;min-width:0}
+.fld textarea{font-family:var(--f-body);resize:vertical;min-height:58px}
+.fld .u{font:500 12px/1 var(--f-mono);color:var(--muted);padding:0 9px;white-space:nowrap}
+.fld small{font-size:11.5px;color:var(--muted)}
+.sub-h{font:600 11.5px/1 var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:16px 0 10px}
+.sub-h:first-child{margin-top:0}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--line);padding-left:10px;margin-top:12px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:500 13px/1.2 var(--f-body);padding:9px 12px;border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+.seg button small{display:block;font-size:11.5px;opacity:.75}
+.svc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.svc button{font:inherit;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+.svc button b{display:block;font-size:15px}
+.svc button span{font-size:12.5px;color:var(--muted)}
+.svc button[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--soft)}
+.svc button.sin[aria-pressed="true"]{border-color:var(--warn);box-shadow:inset 0 0 0 1px var(--warn);background:var(--warn-soft)}
+.svc button.con[aria-pressed="true"]{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok);background:var(--ok-soft)}
+
+.tbl-wrap{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:middle}
+table.t th{font:600 11px/1.25 var(--f-mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--soft)}
+table.t td.num,table.t th.num{text-align:right}
+table.t input{font:500 13.5px/1.2 var(--f-mono);padding:6px 7px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--ink);width:78px;text-align:right}
+table.t input.ex{background:var(--warn-soft)}
+table.t select{font:500 12.5px/1.2 var(--f-body);padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--ink)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.dot.ap{background:var(--ap)} .dot.alc{background:var(--alc)}
+
+/* results */
+.res{position:sticky;top:12px}
+.svc-badge{padding:8px 16px;font:600 11.5px/1.3 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.svc-badge.sin{background:var(--warn-soft);color:var(--warn)} .svc-badge.con{background:var(--ok-soft);color:var(--ok)}
+.total{padding:16px;border-bottom:1px solid var(--line)}
+.total .k{font:600 11.5px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.total .big{font:700 34px/1.1 var(--f-mono);font-variant-numeric:tabular-nums;margin-top:6px}
+.total .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+.kpis div{padding:10px 12px;border-right:1px solid var(--line)}
+.kpis div:last-child{border-right:0}
+.kpis b{display:block;font:600 18px/1.2 var(--f-mono)}
+.kpis span{font-size:11.5px;color:var(--muted)}
+.stack{display:flex;height:14px;border-radius:4px;overflow:hidden;margin:4px 0 10px;background:var(--soft)}
+.stack i{display:block;height:100%}
+.brk{padding:12px 16px}
+.brk .row{display:grid;grid-template-columns:14px 1fr auto auto;gap:8px;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px dotted var(--line)}
+.brk .row .sw{width:10px;height:10px;border-radius:2px}
+.brk .row .p{font:500 11.5px var(--f-mono);color:var(--muted);min-width:42px;text-align:right}
+.brk .row .m{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right;min-width:96px}
+.brk .row.sum{font-weight:600;border-bottom:1px solid var(--line)}
+.warnbox{margin:0 16px 14px;font-size:12.5px;border:1px dashed var(--warn);background:var(--warn-soft);border-radius:8px;padding:8px 10px;display:none}
+.warnbox.on{display:block}
+.pdfbox{padding:14px 16px;border-top:1px solid var(--line);display:grid;gap:8px}
+.msg{font-size:12.5px;min-height:1em}
+.msg.ok{color:var(--ok)} .msg.err{color:var(--bad)}
+
+/* preview */
+.doc{background:#fff;color:#1b2329;border:1px solid var(--line);border-radius:6px;padding:28px 30px;font:13px/1.45 "IBM Plex Sans",Arial,sans-serif;max-width:820px;margin:0 auto;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.doc h4{font:700 12px/1.2 "IBM Plex Sans",Arial,sans-serif;text-transform:uppercase;letter-spacing:.05em;margin:16px 0 6px;color:#15232c}
+.doc .dh{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #15232c;padding-bottom:10px;flex-wrap:wrap}
+.doc .em b{font-size:15px}
+.doc .q{text-align:right}
+.doc .q .t{font:700 20px/1 "IBM Plex Sans Condensed",Arial,sans-serif;letter-spacing:.06em}
+.doc table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px}
+.doc th{background:#15232c;color:#fff;text-align:left;padding:6px;font-weight:600}
+.doc td{border-bottom:1px solid #d9dee1;padding:6px;vertical-align:top}
+.doc td.r,.doc th.r{text-align:right;white-space:nowrap}
+.doc .tot{margin-left:auto;width:min(320px,100%);margin-top:8px}
+.doc .tot div{display:flex;justify-content:space-between;padding:3px 0;font-variant-numeric:tabular-nums}
+.doc .tot .g{font-weight:700;border-top:1.5px solid #15232c;margin-top:3px;padding-top:5px}
+.doc .letra{font-size:11.5px;color:#5a6a73;text-align:right;margin-top:2px}
+.doc ul{margin:0;padding-left:18px}
+.doc .legal{border:1px solid #b0352b;background:#fbeeec;padding:8px 10px;border-radius:4px;font-size:12px;margin-top:12px}
+.doc .legal.con{border-color:#2f7a45;background:#eef6f0}
+.doc .firmas{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:34px;text-align:center;font-size:12px}
+.doc .firmas div{border-top:1px solid #15232c;padding-top:6px}
+.sem{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;border:1px solid;margin-top:12px}
+.sem b{font-size:15px}.sem .lt{width:18px;height:18px;border-radius:50%;flex:0 0 18px}
+.sem.red{background:color-mix(in srgb,var(--bad) 12%,var(--card));border-color:var(--bad)} .sem.red .lt{background:var(--bad)}
+.sem.amb{background:var(--warn-soft);border-color:var(--warn)} .sem.amb .lt{background:var(--warn)}
+.sem.ok{background:var(--ok-soft);border-color:var(--ok)} .sem.ok .lt{background:var(--ok)}
+ul.chk{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:13.5px}
+ul.chk li{display:grid;grid-template-columns:12px 1fr;gap:8px;align-items:start}
+ul.chk li i{width:10px;height:10px;border-radius:50%;margin-top:5px}
+ul.chk li.red i{background:var(--bad)} ul.chk li.amb i{background:var(--warn)} ul.chk li.ok i{background:var(--ok)}
+.askbox{margin-top:12px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.askbox pre{margin:0;padding:10px 12px;white-space:pre-wrap;font:13px/1.45 var(--f-body);background:var(--paper)}
+.askbox .bar{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+table.sol{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+table.sol td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.sol td:first-child{color:var(--muted);width:36%}
+.cmp-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px}
+.cmp-sum div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--paper)}
+.cmp-sum b{display:block;font:600 18px/1.2 var(--f-mono);font-variant-numeric:tabular-nums}
+.cmp-sum span{font-size:12px;color:var(--muted)}
+.cmp-sum div.hl{border-color:var(--alc);background:var(--alc-soft)}
+#cmpOut td:first-child{white-space:nowrap}
+td.flag-bad{color:var(--bad);font-weight:600} td.flag-warn{color:var(--warn);font-weight:600}
+button.xrow{font:600 12px/1 var(--f-body);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--muted);cursor:pointer}
+footer{padding:20px 0 40px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line)}
+
+@media (max-width:1000px){ .layout{grid-template-columns:minmax(0,1fr)} .res{position:static} }
+@media (max-width:560px){ .svc{grid-template-columns:1fr} .doc{padding:18px 16px} .doc .firmas{grid-template-columns:1fr} }
+@media (max-width:420px){ .wrap{padding:0 16px} .total .big{font-size:28px} }
+</style>
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Herramienta interna · no compartir con clientes</div>
+    <h1>Cotizador de pruebas de hermeticidad</h1>
+    <p class="lede">Calcula el precio de un servicio con tus costos reales y genera el PDF de la cotización para el cliente, sea persona física o moral. Elige si cotizas hoy, sin acreditación ni aprobación (pruebas e informe técnico), o ya como unidad acreditada y aprobada (con acta y dictamen). Los campos en ámbar son <b>valores de ejemplo</b>.</p>
+    <div class="toolbar">
+      <a class="btn" href="./index.html#presupuesto">‹ Volver a la app</a>
+      <a class="btn" href="./index.html#cotizacion">Hacer presupuesto con esta cotización</a>
+      <span class="ex-key"><i></i> valor de ejemplo, por reemplazar</span>
+      <a class="btn ghost" href="#miscot">Mis cotizaciones</a>
+      <a class="btn ghost" href="#datos">Ir a datos del cliente y PDF</a>
+      <button class="btn ghost" type="button" id="reset">Restablecer ejemplo</button>
+      <a class="btn ghost" href="https://claude.ai/artifact/VnUSB7qnmfcHMxqGgY6QSN">Ver la guía de pruebas</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap layout">
+<main>
+
+  <section class="panel" id="miscot">
+    <div class="panel-h"><h2>Mis cotizaciones</h2><span class="step">guardadas</span></div>
+    <div class="panel-b">
+      <div class="toolbar" style="margin-top:0">
+        <button class="btn" type="button" id="qSave">Guardar cotización actual</button>
+        <button class="btn ghost" type="button" id="qNew">Nueva cotización</button>
+        <label class="fld" style="min-width:220px;flex:1" for="qFind"><span class="in"><input id="qFind" type="search" placeholder="Buscar por folio, cliente, obra o estado" style="font-family:var(--f-body)"></span></label>
+      </div>
+      <p class="msg" id="qMsg" aria-live="polite" style="margin:8px 0 0"></p>
+      <div class="tbl-wrap" style="margin-top:8px"><table class="t" id="qList">
+        <thead><tr><th>Folio</th><th>Cliente</th><th>Obra</th><th class="num">Total</th><th>Estado</th><th>Actualizada</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="note" id="qNote">Se guardan con todo: costos, pruebas, compresor y condiciones. Al abrir una, puedes volver a generar su PDF de cotización y su PDF técnico tal como estaban. Guardar con un folio que ya existe actualiza esa cotización. Quedan guardadas en este celular; para pasarlas a otro, usa Ajustes → Respaldo en la app.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="sol">
+    <div class="panel-h"><h2>Solicitud del cliente y revisión</h2><span class="step">0</span></div>
+    <div class="panel-b">
+      <label class="fld wide" for="solIn">Pega aquí el mensaje del cliente (formulario) o el código de tu cotizador de Claude
+        <span class="in"><textarea id="solIn" rows="3" placeholder="SOLICITUD DE COTIZACIÓN … Código para cotizar: SOL1:… o COT1:…"></textarea></span>
+        <small>Se leen los datos del cliente, la obra y las cantidades; después puedes ajustar todo en los pasos 1 a 8.</small></label>
+      <div class="toolbar" style="margin-top:10px">
+        <button class="btn" type="button" id="solImp">Importar solicitud</button>
+        <button class="btn ghost" type="button" id="solClr">Quitar solicitud</button>
+        <span class="msg" id="solMsg" aria-live="polite"></span>
+      </div>
+      <div id="solSum"></div>
+      <p class="sub-h" style="margin-top:18px">Revisión antes de cotizar</p>
+      <div class="fields" id="f-rev"></div>
+      <div id="sem"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Tipo de servicio y forma de cotizar</h2><span class="step">1</span></div>
+    <div class="panel-b">
+      <div class="svc" id="acred" role="group" aria-label="Tipo de servicio">
+        <button type="button" class="sin" data-v="sin" aria-pressed="true"><b>Sin acreditación ni aprobación</b><span>Pruebas con los métodos de la NOM e informe técnico de resultados. Sin acta ni dictamen oficial; no se usa la palabra «verificación».</span></button>
+        <button type="button" class="con" data-v="con" aria-pressed="false"><b>Con acreditación y aprobación</b><span>Verificación como unidad de inspección: plan de muestreo, informe de no conformidades, acta circunstanciada y dictamen técnico.</span></button>
+      </div>
+      <p class="sub-h" style="margin-top:16px">Unidad en que pide el cliente el precio</p>
+      <div class="seg" id="mode" role="group" aria-label="Unidad de cotización">
+        <button type="button" data-v="obra" aria-pressed="true">Por obra (paquete)</button>
+        <button type="button" data-v="prueba" aria-pressed="false">Por prueba</button>
+        <button type="button" data-v="metro" aria-pressed="false">Por metro lineal</button>
+        <button type="button" data-v="jornada" aria-pressed="false">Por jornada</button>
+      </div>
+      <div class="fields" id="f-obra" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Alcantarillado: tramos a probar según el muestreo</h2><span class="step">2</span></div>
+    <div class="panel-b">
+      <div class="fields" id="f-mue"></div>
+      <p class="note" id="mue-note"></p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Pruebas, rendimiento y quién pone el equipo</h2><span class="step">3</span></div>
+    <div class="panel-b">
+      <div class="tbl-wrap"><table class="t" id="tests">
+        <thead><tr><th>Prueba</th><th class="num">Cantidad</th><th class="num">Pruebas por jornada</th><th>Equipo, agua y ayudantes</th><th class="num">Jornadas</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="note">«Contratista»: la UI solo lleva sus instrumentos (manómetros, medidores, cronómetro, banco de tomas). «UI»: además pone bomba o compresor, agua, tapones y ayudantes. Las Especificaciones Generales CONAGUA 2026 asignan la prueba al contratista, así que en obra pública lo normal es «Contratista». Las cantidades de alcantarillado vienen del paso 2; puedes sobrescribirlas.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Mano de obra</h2><span class="step">4</span></div>
+    <div class="panel-b"><div class="fields" id="f-mo"></div>
+      <p class="note" id="mo-note"></p></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Traslado y viáticos</h2><span class="step">5</span></div>
+    <div class="panel-b"><div class="fields" id="f-tr"></div>
+      <div style="margin-top:12px" class="seg" id="trmode" role="group" aria-label="Modalidad de traslado">
+        <button type="button" data-v="diario" aria-pressed="true">Ida y vuelta cada jornada</button>
+        <button type="button" data-v="estancia" aria-pressed="false">Estancia en la obra (foránea)</button>
+      </div>
+      <p class="note" id="tr-note"></p></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Equipo</h2><span class="step">6</span></div>
+    <div class="panel-b"><div class="fields" id="f-eq"></div>
+      <p class="note">El equipo propio se carga en todas las jornadas (depreciación y calibraciones). Bomba, compresor, agua y tapones solo se suman donde elegiste «UI». Referencia del catálogo CONAGUA 2026: unidad neumática de 360 PCM a $749.18/h (5074 01).</p></div>
+  </section>
+
+  <section class="panel" id="cmp">
+    <div class="panel-h"><h2>Compresor y tiempos de prueba neumática</h2><span class="step">6b</span></div>
+    <div class="panel-b">
+      <div class="fields" id="f-cmp"></div>
+      <p class="sub-h">Tramos por diámetro</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px">
+        <span class="small muted">Capturar diámetros en:</span>
+        <div class="seg" id="dU" role="group" aria-label="Unidad de los diámetros">
+          <button type="button" data-v="mm" aria-pressed="true">Milímetros</button>
+          <button type="button" data-v="in" aria-pressed="false">Pulgadas</button>
+        </div>
+        <span class="small muted">También puedes escribir la unidad en la celda: <span class="mono">12"</span>, <span class="mono">12 in</span>, <span class="mono">12 pulg</span> o <span class="mono">300 mm</span>. En pulgadas, el DN pasa a su nominal métrico (12″ → 300 mm) y el diámetro interior se convierte exacto (× 25,4).</span>
+      </div>
+      <div class="tbl-wrap"><table class="t" id="cmpIn">
+        <thead><tr><th class="num" id="thDn">DN (mm)</th><th class="num" id="thDi">Diámetro interior (mm)</th><th class="num">Tramos</th><th class="num">Longitud total (m)</th><th>Longitud de cada tramo (opcional)</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="toolbar" style="margin-top:8px"><button class="btn ghost" type="button" id="cmpAdd">Agregar diámetro</button></div>
+      <p class="sub-h">Volumen de aire y compresor por prueba</p>
+      <div class="tbl-wrap"><table class="t" id="cmpOut">
+        <thead><tr><th class="num">#</th><th>Diámetro</th><th class="num">Longitud (m)</th><th class="num">Volumen del tubo (m³)</th><th class="num">Aire para llenado (m³)</th><th class="num">Aire para estabilización (m³)</th><th class="num">Aire total (m³)</th><th class="num">PCM requeridos</th><th class="num">Llenado con tu compresor</th><th class="num">Duración de la prueba</th><th class="num">Empuje por tapón</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div id="cmpSum"></div>
+      <p class="note">Aire libre = volumen del tramo × presión de prueba ÷ presión atmosférica del sitio (llenado isotérmico), más el aire de estabilización: la pérdida admisible de la NOM (0,0005 m³/min por m² de superficie interior) durante los 2 min de A.1.4. El compresor se dimensiona por la prueba más grande, porque se hacen en serie. A mayor altitud, la presión atmosférica es menor y se necesita más aire libre: en la Ciudad de México, unas 1,3 veces lo que a nivel del mar. Tiempo de prueba con la fórmula de Ramseier del Apéndice A.1 (T = 1,02·d·k/q, k = 0,0541·d·L, mínimo 1; q = 0,0005). Empuje = presión × área interior, para elegir tapones y anclaje. La NOM pide un compresor «de 1 000 L» (A.1.1) sin precisar si es caudal o tanque: criterio pendiente de confirmar con la autoridad competente.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Indirectos, precio e impuestos</h2><span class="step">7</span></div>
+    <div class="panel-b"><div class="fields" id="f-ind"></div>
+      <p class="note" id="ind-note"></p></div>
+  </section>
+
+  <section class="panel" id="datos">
+    <div class="panel-h"><h2>Datos de la cotización</h2><span class="step">8</span></div>
+    <div class="panel-b">
+      <p class="sub-h">Cliente</p>
+      <div class="seg" id="tipoCli" role="group" aria-label="Tipo de persona del cliente" style="margin-bottom:12px">
+        <button type="button" data-v="moral" aria-pressed="true">Persona moral</button>
+        <button type="button" data-v="fisica" aria-pressed="false">Persona física</button>
+      </div>
+      <div class="fields" id="f-cli"></div>
+      <p class="sub-h">Emisor (quien cotiza)</p>
+      <div class="seg" id="tipoEm" role="group" aria-label="Tipo de persona del emisor" style="margin-bottom:12px">
+        <button type="button" data-v="fisica" aria-pressed="true">Persona física</button>
+        <button type="button" data-v="moral" aria-pressed="false">Persona moral</button>
+      </div>
+      <div class="fields" id="f-em"></div>
+      <p class="sub-h">Condiciones</p>
+      <div class="fields" id="f-cond"></div>
+      <p class="note">Retenciones: cuando el emisor es persona física y el cliente persona moral, el cliente suele retener ISR e IVA (régimen general de actividad empresarial y profesional: 10 % de ISR y dos terceras partes del IVA; RESICO: 1.25 % de ISR). Confirma los porcentajes de tu régimen con tu contador antes de usarlos.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Vista previa del PDF</h2><span class="step">9</span></div>
+    <div class="panel-b" style="background:var(--soft)"><div class="doc" id="preview"></div></div>
+  </section>
+
+</main>
+
+<aside class="res">
+  <div class="panel">
+    <div class="svc-badge" id="r-badge"></div>
+    <div class="total">
+      <div class="k" id="r-k">Total de la cotización</div>
+      <div class="big" id="r-total">—</div>
+      <div class="sub" id="r-sub"></div>
+    </div>
+    <div class="kpis">
+      <div><b id="k-pr">—</b><span>pruebas</span></div>
+      <div><b id="k-jo">—</b><span>jornadas</span></div>
+      <div><b id="k-vi">—</b><span>viajes</span></div>
+    </div>
+    <div class="warnbox" id="warn"></div>
+    <div class="brk">
+      <div class="stack" id="stack" aria-hidden="true"></div>
+      <div id="brk"></div>
+    </div>
+    <div class="pdfbox">
+      <button class="btn pdf" type="button" id="pdf">Generar PDF de cotización</button>
+      <button class="btn ghost" type="button" id="copy">Copiar resumen en texto</button>
+      <div class="msg" id="msg" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><h2>Precio por tipo de prueba</h2></div>
+    <div class="panel-b tbl-wrap" style="padding:0">
+      <table class="t" id="per"><thead><tr><th>Prueba</th><th class="num">Pruebas</th><th class="num">Por prueba</th><th class="num">Subtotal</th></tr></thead><tbody></tbody></table>
+    </div>
+    <p class="small muted" style="padding:8px 16px 12px;margin:0">Sin IVA. Reparto según jornadas y equipo que consume cada tipo.</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><h2>Punto de equilibrio mensual</h2></div>
+    <div class="panel-b small" id="be"></div>
+  </div>
+</aside>
+</div>
+
+<footer><div class="wrap">Herramienta de estimación de la UI. Los resultados dependen de los valores capturados; ajusta los rendimientos con tus primeras obras. Los rendimientos sugeridos son supuestos, no valores de la NOM. Antes de la acreditación y la aprobación, no ofrezcas dictámenes ni te presentes como unidad de inspección o de verificación.</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script>
+(function(){
+"use strict";
+const KEY = "cotizador-hermeticidad-v2";
+const num = v => { const s = String(v ?? "").trim().replace(/\s/g,"").replace(/,/g, "."); return s === "" ? 0 : Number(s); };
+const money = new Intl.NumberFormat("es-MX", {style:"currency", currency:"MXN", minimumFractionDigits:2, maximumFractionDigits:2});
+const money0 = new Intl.NumberFormat("es-MX", {style:"currency", currency:"MXN", maximumFractionDigits:0});
+const nf = (v, d=1) => Number.isFinite(v) ? v.toLocaleString("es-MX", {minimumFractionDigits:d, maximumFractionDigits:d}) : "—";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const today = new Date();
+const iso = d => d.toISOString().slice(0,10);
+const fmtDate = s => { const d = new Date(s + "T12:00:00"); return isNaN(d) ? s : d.toLocaleDateString("es-MX", {day:"numeric", month:"long", year:"numeric"}); };
+
+/* [id, label, default, unit, hint, example?, type, options, onlyMode] */
+const F = {
+  "f-rev": [
+    ["yaAcred","¿Ya estás acreditado y aprobado para la NOM-001-CONAGUA-2011?","no","","",false,"select",["no","sí"]],
+    ["impar","¿Tú o una empresa ligada participan en el diseño, construcción, suministro, instalación o rehabilitación de esta obra?","no sé","","Requisito de independencia (Tipo A)",false,"select",["no sé","no","sí"]],
+    ["capac","¿Tienes personal y equipo para las fechas que pide?","sí","","",false,"select",["sí","no"]]
+  ],
+  "f-obra": [
+    ["obra","Obra","Red de alcantarillado y agua potable, fraccionamiento ejemplo","","",false,"text"],
+    ["ubic","Ubicación de la obra","Municipio, estado","","",false,"text"],
+    ["mAlc","Metros de alcantarillado del sistema","2400","m","",true],
+    ["mAp","Metros de red de agua potable","1800","m","",true]
+  ],
+  "f-mue": [
+    ["sep","Separación promedio entre pozos","40","m","Sale de los planos",true],
+    ["rech","Rechazo esperado","3","%","Para el muestreo y las repeticiones",true],
+    ["descRed","Descargas construidas con la red","120","pzas","Se prueban con su tramo",true],
+    ["split","Tramos con prueba hidrostática","70","%","El resto, neumática (A.1 / A.2)",true],
+    ["rep","Repeticiones incluidas en el precio","sí","","Si un tramo falla, la nueva prueba va en el precio",false,"select",["sí","no"]]
+  ],
+  "f-mo": [
+    ["insp","Inspectores en campo","1","personas","",false],
+    ["cInsp","Costo empresa por inspector","1800","$/jornada","",true],
+    ["ayud","Ayudantes (si la UI pone el equipo)","2","personas","",true],
+    ["cAyud","Costo empresa por ayudante","700","$/jornada","",true],
+    ["hGab","Gabinete fijo por obra: planeación e informe","6","h","",true],
+    ["hGabP","Gabinete por prueba","0,25","h","Captura y revisión de registros",true],
+    ["cHora","Costo por hora técnica","450","$/h","",true],
+    ["hDic","Acta circunstanciada y dictamen","4","h por obra","Solo con acreditación",true,null,null,"con"],
+    ["hSus","Revisión del Gerente Técnico Sustituto","3","h por obra","Solo con acreditación",true,null,null,"con"],
+    ["cSus","Costo por hora del Sustituto","450","$/h","Solo con acreditación",true,null,null,"con"]
+  ],
+  "f-tr": [
+    ["km","Distancia de la base a la obra (ida)","35","km","",true],
+    ["rend","Rendimiento del vehículo","10","km/L","",true],
+    ["gas","Precio del combustible","24","$/L","",true],
+    ["desg","Desgaste y mantenimiento del vehículo","2,5","$/km","",true],
+    ["casetas","Casetas por viaje redondo","0","$","",true],
+    ["alim","Alimentos por persona","250","$/jornada","",true],
+    ["hosp","Hospedaje por persona","900","$/noche","Solo en estancia",true],
+    ["dpv","Jornadas por viaje (estancia)","5","jornadas","",true]
+  ],
+  "f-eq": [
+    ["kit","Valor del equipo propio de medición","120000","$","Manómetros, medidores, cronómetros, banco de tomas",true],
+    ["vida","Vida útil del equipo","5","años","",true],
+    ["calib","Calibraciones por año","15000","$/año","Laboratorios acreditados",true],
+    ["jAnio","Jornadas trabajadas por año","150","jornadas","",true],
+    ["bomba","Bomba de prueba","800","$/jornada","Si la UI la pone",true],
+    ["comp","Compresor para neumática","6000","$/jornada","≈ 8 h × $749.18",true],
+    ["pipa","Pipa o agua","1800","$/jornada","Pruebas con agua",true],
+    ["tap","Desgaste de tapones","150","$/prueba","Alcantarillado y descargas",true],
+    ["cons","Consumibles","60","$/prueba","Teflón, conexiones, señalización",true]
+  ],
+  "f-cmp": [
+    ["cMet","Método","A.1 plástico","","A.1: 0,03 MPa + freático · A.2: llenado a 0,027 MPa",false,"select",["A.1 plástico","A.2 concreto"]],
+    ["cAlt","Altitud de la obra","2200","msnm","CDMX ≈ 2 240 · Puebla ≈ 2 135",true],
+    ["cHf","Nivel freático sobre la tubería","0","m","Solo A.1; 0 si no hay",false],
+    ["cDrop","Caída de referencia","0,0035 MPa (mitad de tiempo)","","A.1.4: 0,007 MPa o 0,0035 MPa con la mitad del tiempo",false,"select",["0,007 MPa (tiempo completo)","0,0035 MPa (mitad de tiempo)"]],
+    ["cPcm","Capacidad de tu compresor","50","PCM","Aire libre entregado; 50 PCM ≈ 1,4 m³/min",true],
+    ["cMarg","Margen sobre la prueba más grande","15","%","Mangueras, fugas en conexiones, tramos más largos",false],
+    ["cEff","Rendimiento real del compresor","80","%","Pérdidas en mangueras, válvulas y altitud",true],
+    ["cObj","Tiempo objetivo de llenado","10","min","Para dimensionar el compresor",false],
+    ["cMont","Montaje y desmontaje por tramo","20","min","Tapones, conexiones, despresurización",true],
+    ["cHrs","Horas efectivas por jornada","7","h","",true]
+  ],
+  "f-ind": [
+    ["fijos","Fijos mensuales de operación","17000","$/mes","Contador, seguros, oficina, software, teléfono",true],
+    ["fijosA","Fijos adicionales por acreditación y aprobación","9000","$/mes","Evaluación, vigilancia y trámites anualizados ÷ 12; solo con acreditación",true,null,null,"con"],
+    ["jMes","Jornadas facturables por mes","12","jornadas","",true],
+    ["impr","Imprevistos","5","%","Sobre el costo directo",true],
+    ["util","Utilidad","25","%","Sobre el costo total",true],
+    ["minimo","Cargo mínimo por servicio","8000","$ sin IVA","",true],
+    ["redondeo","Redondear el paquete a múltiplos de","100","$","Solo en modalidad por obra",false],
+    ["iva","IVA","16","%","",false],
+    ["ret","Aplicar retenciones","no","","Emisor persona física y cliente persona moral",false,"select",["no","sí"]],
+    ["retIsr","Retención de ISR","10","%","Régimen general 10 %; RESICO 1.25 %",true],
+    ["retIva","Retención de IVA","10,6667","%","Dos terceras partes del IVA",true]
+  ],
+  "f-cli": [
+    ["cNom","Nombre o razón social","","","",false,"text"],
+    ["cRfc","RFC","","","",false,"text"],
+    ["cAt","Atención a (nombre y cargo)","","","",false,"text"],
+    ["cMail","Correo","","","",false,"text"],
+    ["cTel","Teléfono","","","",false,"text"],
+    ["cDom","Domicilio fiscal","","","",false,"text"]
+  ],
+  "f-em": [
+    ["eNom","Nombre o razón social","[Nombre o razón social del emisor]","","",false,"text"],
+    ["eRfc","RFC","[RFC]","","",false,"text"],
+    ["eDom","Domicilio","Puebla, Pue.","","",false,"text"],
+    ["eTel","Teléfono","","","",false,"text"],
+    ["eMail","Correo","","","",false,"text"],
+    ["eResp","Responsable que firma","[Nombre]","","",false,"text"],
+    ["eCargo","Cargo","Responsable técnico","","",false,"text"],
+    ["eAcr","Número de acreditación","[No. de acreditación]","","Solo con acreditación",false,"text",null,"con"],
+    ["eApr","Número de aprobación","[No. de aprobación]","","Solo con acreditación",false,"text",null,"con"]
+  ],
+  "f-cond": [
+    ["folio","Folio","","","",false,"text"],
+    ["fecha","Fecha","","","",false,"date"],
+    ["vig","Vigencia de la cotización","30","días naturales","",false],
+    ["anticipo","Anticipo","50","%","El resto contra entrega",false],
+    ["entrega","Entrega del informe o dictamen","5","días hábiles","Después de la última prueba",false],
+    ["falso","Cargo por visita en falso","","$ sin IVA","Vacío = precio de una jornada",false],
+    ["notas","Notas adicionales para el cliente","","","",false,"textarea"]
+  ]
+};
+const TESTS = [
+  ["ap","6.1 Agua potable, tramo crucero a crucero","ap",18,2,"con",["bomba","pipa"],[],null,"Prueba hidrostática de tubería de agua potable, tramo de crucero a crucero","NOM-001-CONAGUA-2011, 6.1"],
+  ["toma","6.2 Toma domiciliaria (2 etapas)","ap",120,10,"con",[],[],null,"Prueba de hermeticidad de toma domiciliaria en dos etapas","NOM-001-CONAGUA-2011, 6.2"],
+  ["hid","6.3.2 Hidrostática tubería alcantarillado","alc",0,4,"con",["bomba","pipa"],["tap"],"hid","Prueba hidrostática de tubería de alcantarillado, tramo de pozo a pozo","NOM-001-CONAGUA-2011, 6.3.2"],
+  ["neu","A.1 / A.2 Neumática tubería alcantarillado","alc",0,5,"ui",["comp"],["tap"],"neu","Prueba neumática de tubería de alcantarillado, tramo de pozo a pozo","NOM-001-CONAGUA-2011, Apéndice A"],
+  ["pozo","6.3.3 Pozos de visita y cajas","alc",0,6,"con",["pipa"],[],"pozo","Prueba hidrostática de pozo de visita o caja","NOM-001-CONAGUA-2011, 6.3.3"],
+  ["desc","6.3.4 Descargas domiciliarias","alc",0,10,"con",["bomba","pipa"],["tap"],"desc","Prueba hidrostática de descarga domiciliaria","NOM-001-CONAGUA-2011, 6.3.4"]
+];
+
+const DEF = {acred:"sin", mode:"obra", trmode:"diario", tipoCli:"moral", tipoEm:"fisica", tests:{}};
+TESTS.forEach(t => DEF.tests[t[0]] = {q: t[8] ? "" : String(t[3]), r:String(t[4]), w:t[5]});
+Object.values(F).flat().forEach(f => DEF[f[0]] = f[2]);
+DEF.cmp = [{dn:"300", di:"", n:"5", L:"200"}];
+DEF.dU = "mm";
+DEF.fecha = iso(today);
+DEF.folio = "COT-" + today.getFullYear() + "-001";
+
+let S;
+try { const saved = JSON.parse(localStorage.getItem(KEY) || "{}"); S = Object.assign(JSON.parse(JSON.stringify(DEF)), saved); S.tests = Object.assign({}, JSON.parse(JSON.stringify(DEF.tests)), saved.tests || {}); }
+catch(e){ S = JSON.parse(JSON.stringify(DEF)); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+
+function renderFields(){
+  for (const box in F){
+    const el = document.getElementById(box); if (!el) continue;
+    el.innerHTML = F[box].map(([id,label,def,unit,hint,ex,type,opts,only]) => {
+      const v = S[id] ?? def;
+      let input;
+      if (type === "select") input = `<select id="i-${id}" data-id="${id}">${(opts||[]).map(o => `<option value="${o}" ${o===v?"selected":""}>${o}</option>`).join("")}</select>`;
+      else if (type === "textarea") input = `<textarea id="i-${id}" data-id="${id}" rows="2">${esc(v)}</textarea>`;
+      else if (type === "date") input = `<input type="date" id="i-${id}" data-id="${id}" value="${esc(v)}">`;
+      else input = `<input id="i-${id}" data-id="${id}" ${type==="text"?"":'inputmode="decimal"'} value="${esc(v)}">`;
+      const wide = type === "textarea" || ["obra","cDom","eDom","cNom","eNom","impar","yaAcred","capac"].includes(id);
+      return `<label class="fld${wide?" wide":""}" for="i-${id}" data-only="${only||""}">${label}<span class="in${ex?" ex":""}">${input}${unit?`<span class="u">${unit}</span>`:""}</span>${hint?`<small>${hint}</small>`:""}</label>`;
+    }).join("");
+  }
+  syncOnly();
+}
+function syncOnly(){ document.querySelectorAll("[data-only]").forEach(l => { const o = l.dataset.only; l.style.display = (!o || o === S.acred) ? "" : "none"; }); }
+function renderTests(){
+  document.querySelector("#tests tbody").innerHTML = TESTS.map(t => {
+    const st = S.tests[t[0]];
+    return `<tr data-t="${t[0]}"><td><span class="dot ${t[2]}"></span>${t[1]}</td>
+      <td class="num"><input data-f="q" aria-label="Cantidad ${t[1]}" inputmode="decimal" value="${esc(st.q)}" placeholder="${t[8]?"auto":"0"}" class="${t[8]?"":"ex"}"></td>
+      <td class="num"><input data-f="r" aria-label="Pruebas por jornada ${t[1]}" inputmode="decimal" value="${esc(st.r)}" class="ex"></td>
+      <td><select data-f="w" aria-label="Quién pone el equipo en ${t[1]}"><option value="con" ${st.w==="con"?"selected":""}>Contratista</option><option value="ui" ${st.w==="ui"?"selected":""}>UI</option></select></td>
+      <td class="num" data-jo>—</td></tr>`;
+  }).join("");
+}
+
+/* ---------------- cost model ---------------- */
+function compute(){
+  const g = k => num(S[k]);
+  const con = S.acred === "con";
+  const warn = [];
+  const mAlc = g("mAlc"), sep = Math.max(g("sep"), 1), rech = g("rech");
+  const tramos = Math.ceil(mAlc / sep);
+  const frac = rech < 5 ? 0.1 + 0.9 * 0.5 : 1;
+  const tramosProb = Math.ceil(tramos * frac), pozosProb = tramos ? Math.ceil((tramos + 1) * frac) : 0, descProb = Math.ceil(g("descRed") * frac);
+  const repF = S.rep === "sí" ? rech / 100 : 0;
+  const split = Math.min(Math.max(g("split"), 0), 100) / 100;
+  const auto = {hid: Math.ceil(tramosProb * split * (1 + repF)), neu: Math.ceil(tramosProb * (1 - split) * (1 + repF)), pozo: Math.ceil(pozosProb * (1 + repF)), desc: Math.ceil(descProb * (1 + repF))};
+  document.getElementById("mue-note").innerHTML = `${tramos} tramos de pozo a pozo en ${nf(mAlc,0)} m. Con rechazo esperado de ${nf(rech,1)} %, ${rech < 5 ? "el primer sector va al 100 % y los demás al 50 %: se prueba ≈ 55 % del sistema" : "todos los sectores van al 100 %"} → <b>${tramosProb} tramos</b>, ${pozosProb} pozos y ${descProb} descargas${repF ? `, más ${nf(rech,1)} % de repeticiones` : ""}.${con ? "" : " Sin acreditación, el cliente puede pedir otro alcance; ajusta las cantidades en el paso 3 si no aplica el muestreo de la NOM."}`;
+
+  const rows = TESTS.map(t => {
+    const st = S.tests[t[0]];
+    const q = st.q === "" && t[8] ? auto[t[8]] : num(st.q);
+    const r = Math.max(num(st.r), 0.01);
+    return {id:t[0], name:t[1], sys:t[2], concept:t[9], ref:t[10], q, r, jo: q / r, joC: q > 0 ? Math.ceil(q / r) : 0, ui: st.w === "ui", eqDay:t[6], eqTest:t[7]};
+  });
+  const pruebas = rows.reduce((a,b)=>a+b.q,0);
+  const jornadas = Math.ceil(rows.reduce((a,b)=>a+b.jo,0) - 1e-9);
+  document.querySelectorAll("#tests tbody tr").forEach(tr => { const r = rows.find(x => x.id === tr.dataset.t); tr.querySelector("[data-jo]").textContent = r.q ? nf(r.jo,1) : "—"; const qi = tr.querySelector('[data-f="q"]'); if (S.tests[r.id].q === "" && TESTS.find(t=>t[0]===r.id)[8]) qi.placeholder = String(r.q); });
+
+  const uiJo = Math.ceil(rows.filter(r => r.ui).reduce((a,b)=>a+b.jo,0) - 1e-9);
+  const insp = Math.max(g("insp"), 0), ayud = g("ayud");
+  const moCampo = jornadas * insp * g("cInsp") + uiJo * ayud * g("cAyud");
+  const hTot = g("hGab") + g("hGabP") * pruebas + (con ? g("hDic") : 0);
+  const moGab = hTot * g("cHora") + (con ? g("hSus") * g("cSus") : 0);
+  document.getElementById("mo-note").textContent = `Gabinete: ${nf(hTot,1)} h técnicas${con ? ` más ${nf(g("hSus"),1)} h de revisión del Sustituto` : ""}. ${con ? "Incluye acta circunstanciada y dictamen técnico." : "Sin acreditación se entrega un informe técnico de resultados; no hay acta ni dictamen ni revisión del Sustituto."}`;
+
+  const est = S.trmode === "estancia";
+  const dpv = Math.max(g("dpv"), 1);
+  const viajes = jornadas === 0 ? 0 : (est ? Math.ceil(jornadas / dpv) : jornadas);
+  const kmTot = viajes * 2 * g("km");
+  const vehic = kmTot * (g("gas") / Math.max(g("rend"), 0.1) + g("desg")) + viajes * g("casetas");
+  const personDays = jornadas * insp + uiJo * ayud;
+  const noches = est ? Math.max(jornadas - viajes, 0) : 0;
+  const nochesPers = est ? noches * insp + Math.max(uiJo - viajes, 0) * ayud : 0;
+  const viat = personDays * g("alim") + nochesPers * g("hosp");
+  document.getElementById("tr-note").textContent = est
+    ? `Estancia: ${viajes} viaje(s) redondo(s) de ${nf(g("km"),0)} km, ${noches} noche(s) por inspector.`
+    : `Ida y vuelta: ${viajes} viaje(s) redondo(s), ${nf(kmTot,0)} km en total.` + (g("km") > 150 ? " Con más de 150 km por trayecto conviene evaluar la estancia." : "");
+
+  const deprDay = (g("kit") / Math.max(g("vida"), 0.1) + g("calib")) / Math.max(g("jAnio"), 1);
+  const eqPropio = jornadas * deprDay;
+  let eqUI = 0; const eqByTest = {};
+  rows.forEach(r => { let c = r.q * g("cons"); if (r.ui && r.q) { c += r.joC * r.eqDay.reduce((a,k)=>a+g(k),0) + r.q * r.eqTest.reduce((a,k)=>a+g(k),0); } eqByTest[r.id] = c; eqUI += c; });
+
+  const fijosMes = g("fijos") + (con ? g("fijosA") : 0);
+  const indir = jornadas * fijosMes / Math.max(g("jMes"), 1);
+  document.getElementById("ind-note").textContent = con
+    ? `Fijos totales con acreditación: ${money0.format(fijosMes)} al mes. Referencia de la entidad de acreditación (tarifas 2026): costo base de $21,192 más diferencial por norma, honorarios y viáticos del equipo evaluador; la vigilancia cuesta el 50 % más honorarios.`
+    : `Sin acreditación solo se prorratean los fijos de operación (${money0.format(fijosMes)} al mes). Al acreditarte, se suman los fijos de acreditación y aprobación.`;
+
+  const directo = moCampo + moGab + vehic + viat + eqPropio + eqUI;
+  const impr = directo * g("impr") / 100;
+  const costo = directo + impr + indir;
+  const util = costo * g("util") / 100;
+  let precio = costo + util, minApplied = false;
+  if (precio < g("minimo") && pruebas > 0) { precio = g("minimo"); minApplied = true; }
+
+  const markup = (1 + g("impr")/100) * (1 + g("util")/100);
+  const own = id => minApplied ? 0 : eqByTest[id] * markup;
+  const shared = precio - rows.reduce((a,r) => a + own(r.id), 0);
+  const joSum = rows.reduce((a,b)=>a+b.jo,0) || 1;
+  const per = rows.filter(r => r.q > 0).map(r => { const sub = shared * r.jo / joSum + own(r.id); return Object.assign({}, r, {sub, unit: sub / r.q}); });
+
+  const metros = g("mAlc") + g("mAp");
+  if (minApplied) warn.push("Se aplicó el cargo mínimo: el costo calculado era menor.");
+  if (rows.some(r => r.id === "neu" && r.q > 0)) warn.push("La neumática requiere acuerdo escrito de factibilidad; la A.2 depende de la Tabla A2 pendiente.");
+  if (g("util") < 10) warn.push("Utilidad menor al 10 %: revisa si cubre repeticiones y esperas en obra.");
+  if (S.ret === "sí" && !(S.tipoEm === "fisica" && S.tipoCli === "moral")) warn.push("Retenciones activas, pero normalmente solo aplican con emisor persona física y cliente persona moral.");
+  const margenJor = jornadas ? (precio - (directo + impr)) / jornadas : 0;
+  return {con, rows, per, pruebas, jornadas, viajes, moCampo, moGab, vehic, viat, eqPropio, eqUI, indir, impr, util, precio, metros, warn, margenJor, fijosMes};
+}
+
+/* ---------------- quote lines ---------------- */
+const cents = v => Math.round(v * 100) / 100;
+function quote(R){
+  const g = k => num(S[k]);
+  const con = R.con;
+  const deliver = con ? "acta circunstanciada y dictamen técnico" : "informe técnico de resultados";
+  const svcName = con ? "Verificación de hermeticidad conforme a la NOM-001-CONAGUA-2011" : "Pruebas de hermeticidad con los métodos de prueba de la NOM-001-CONAGUA-2011";
+  let lines = [];
+  if (S.mode === "obra") {
+    let pu = R.precio; const rd = Math.max(g("redondeo"), 0); if (rd > 0) pu = Math.ceil(pu / rd) * rd;
+    const det = R.per.map(p => `${p.concept.toLowerCase()} (${p.ref.replace("NOM-001-CONAGUA-2011, ","")}): ${nf(p.q,0)}`).join("; ");
+    lines.push({c: `${svcName}. Incluye: ${det}. Entrega de ${deliver}.`, u:"servicio", q:1, pu: cents(pu)});
+  } else if (S.mode === "prueba") {
+    R.per.forEach(p => lines.push({c: `${p.concept} (${p.ref})`, u:"prueba", q:p.q, pu: cents(Math.ceil(p.unit))}));
+  } else if (S.mode === "metro") {
+    if (num(S.mAlc) > 0) lines.push({c: `${svcName}, sistema de alcantarillado (tubería, pozos y descargas según muestreo). Incluye ${deliver}.`, u:"m", q:num(S.mAlc), pu:0, w:"alc"});
+    if (num(S.mAp) > 0) lines.push({c: `${svcName}, red de agua potable y tomas domiciliarias. Incluye ${deliver}.`, u:"m", q:num(S.mAp), pu:0, w:"ap"});
+    // split price by share of each system
+    const sAlc = R.per.filter(p => p.sys === "alc").reduce((a,b)=>a+b.sub,0), sAp = R.per.filter(p => p.sys === "ap").reduce((a,b)=>a+b.sub,0);
+    lines.forEach(l => { const s = l.w === "alc" ? sAlc : sAp; l.pu = l.q ? cents(Math.ceil(s / l.q * 100) / 100) : 0; });
+  } else {
+    lines.push({c: `Jornada de pruebas en campo: ${svcName.toLowerCase()}, con inspector, instrumentos calibrados y traslados. Estimado: ${R.jornadas} jornadas.`, u:"jornada", q:R.jornadas, pu: cents(Math.ceil(R.jornadas ? R.precio / R.jornadas : 0))});
+  }
+  lines.forEach(l => l.imp = cents(l.q * l.pu));
+  const subtotal = cents(lines.reduce((a,l)=>a+l.imp,0));
+  const iva = cents(subtotal * g("iva") / 100);
+  const ret = S.ret === "sí";
+  const rIsr = ret ? cents(subtotal * g("retIsr") / 100) : 0;
+  const rIva = ret ? cents(subtotal * g("retIva") / 100) : 0;
+  const total = cents(subtotal + iva - rIsr - rIva);
+  const jornadaPU = R.jornadas ? Math.ceil(R.precio / R.jornadas) : 0;
+  const falso = num(S.falso) > 0 ? num(S.falso) : jornadaPU;
+
+  const uiTests = R.per.filter(p => p.ui).map(p => p.concept.toLowerCase());
+  const conTests = R.per.filter(p => !p.ui).map(p => p.concept.toLowerCase());
+  const incluye = con ? [
+    "Revisión de la solicitud, planos y alcance; plan de muestreo del alcantarillado conforme a la Tabla 8 de la NOM.",
+    "Pruebas en campo por personal competente, con instrumentos calibrados y trazables.",
+    "Registros de campo y memoria de cálculo de cada prueba.",
+    "Informe de no conformidades, si las hay, para su corrección antes del dictamen.",
+    "Acta circunstanciada y dictamen técnico de la verificación.",
+    "Traslados y viáticos del personal de la unidad de inspección."
+  ] : [
+    "Pruebas en campo con instrumentos calibrados y trazables, aplicando los métodos de prueba de la NOM-001-CONAGUA-2011.",
+    "Registros de campo y memoria de cálculo de cada prueba.",
+    "Informe técnico de resultados con el criterio de aceptación de la NOM para cada elemento probado.",
+    "Traslados y viáticos del personal."
+  ];
+  if (uiTests.length) incluye.push(`Equipo de presurización, agua, tapones y ayudantes para: ${uiTests.join("; ")}.`);
+  if (S.rep === "sí") incluye.push(`Repetición de pruebas por elementos que no cumplan, hasta ${nf(num(S.rech),0)} % de las pruebas cotizadas.`);
+  const noIncluye = [
+    "Excavación, relleno, reparación de fugas y cualquier trabajo de construcción.",
+    "Trámites o pagos ante el organismo operador o la autoridad competente."
+  ];
+  if (conTests.length) noIncluye.unshift(`Agua, bomba o compresor, tapones y mano de obra para taponear, llenar y presurizar en: ${conTests.join("; ")}. Los pone el contratista de la obra.`);
+  if (S.rep !== "sí") noIncluye.push("Repetición de pruebas por elementos que no cumplan; se cobran al precio unitario cotizado.");
+  const oblig = [
+    "Entregar planos con longitudes, diámetros, materiales y ubicación de pozos, cruceros y tomas.",
+    "Tener listas las condiciones previas de la NOM: relleno que fije la tubería con juntas descubiertas, atraques con al menos 5 días de colados, y prellenado o saturación cumplidos.",
+    "Dar acceso seguro a la obra, señalización y personal del contratista durante las pruebas.",
+    "Para pruebas neumáticas, entregar el acuerdo escrito de factibilidad del residente del organismo operador y del responsable de la instalación."
+  ];
+  const cond = [
+    `Precios en moneda nacional. Vigencia: ${nf(num(S.vig),0)} días naturales a partir de la fecha de esta cotización.`,
+    `Forma de pago: ${nf(num(S.anticipo),0)} % de anticipo para programar el servicio y el resto contra entrega del ${con ? "dictamen" : "informe"}.`,
+    `Entrega del ${con ? "acta y dictamen" : "informe técnico"}: ${nf(num(S.entrega),0)} días hábiles después de la última prueba aceptada.`,
+    `Si al llegar a la obra no están listas las condiciones previas o el acceso, se cobrará una visita en falso de ${money.format(falso)} más IVA.`,
+    "Las fechas se programan de común acuerdo; las reprogramaciones se avisan con al menos 24 horas.",
+    "Cantidades estimadas a partir de la información recibida; se ajustarán a lo efectivamente probado al precio unitario equivalente."
+  ];
+  const legal = con
+    ? `Servicio prestado por unidad de inspección acreditada (${S.eAcr}) y aprobada (${S.eApr}) para la NOM-001-CONAGUA-2011, independiente del diseño, construcción, suministro, instalación y rehabilitación de los elementos verificados (Tipo A).`
+    : "Este servicio comprende la ejecución de pruebas y un informe técnico de resultados. No constituye un dictamen de verificación ni una evaluación de la conformidad con validez oficial ante la autoridad competente, porque a la fecha de esta cotización el emisor no está acreditado ni aprobado para la NOM-001-CONAGUA-2011.";
+  return {lines, subtotal, iva, rIsr, rIva, total, incluye, noIncluye, oblig, cond, legal, svcName, deliver, ret};
+}
+
+/* ---------------- number to words (es-MX) ---------------- */
+function letras(n){
+  const U = ["","un","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce","trece","catorce","quince","dieciséis","diecisiete","dieciocho","diecinueve","veinte","veintiún","veintidós","veintitrés","veinticuatro","veinticinco","veintiséis","veintisiete","veintiocho","veintinueve"];
+  const D = ["","","","treinta","cuarenta","cincuenta","sesenta","setenta","ochenta","noventa"];
+  const C = ["","ciento","doscientos","trescientos","cuatrocientos","quinientos","seiscientos","setecientos","ochocientos","novecientos"];
+  const f99 = x => x < 30 ? U[x] : D[Math.floor(x/10)] + (x % 10 ? " y " + U[x % 10] : "");
+  const f999 = x => x === 100 ? "cien" : (C[Math.floor(x/100)] + (x % 100 ? (x >= 100 ? " " : "") + f99(x % 100) : ""));
+  const ent = Math.floor(n), cts = Math.round((n - ent) * 100);
+  let w;
+  if (ent === 0) w = "cero";
+  else {
+    const m = Math.floor(ent / 1e6), t = Math.floor((ent % 1e6) / 1000), r = ent % 1000;
+    const parts = [];
+    if (m) parts.push(m === 1 ? "un millón" : f999(m) + " millones");
+    if (t) parts.push(t === 1 ? "mil" : f999(t) + " mil");
+    if (r) parts.push(f999(r));
+    w = parts.join(" ");
+    if (m && !t && !r) w += " de";
+  }
+  return `(${w} ${ent === 1 ? "peso" : "pesos"} ${String(cts).padStart(2,"0")}/100 M.N.)`.toUpperCase();
+}
+
+/* ---------------- render ---------------- */
+const COLORS = ["var(--c1)","var(--c2)","var(--c3)","var(--c4)","var(--c5)","var(--c6)","var(--warn)","var(--muted)","var(--ok)"];
+let R, Q;
+function render(){
+  R = compute(); Q = quote(R);
+  const con = R.con;
+  const b = document.getElementById("r-badge"); b.className = "svc-badge " + (con ? "con" : "sin"); b.textContent = con ? "Con acreditación y aprobación · dictamen" : "Sin acreditación · pruebas e informe técnico";
+  const unitTxt = {obra:"por obra", prueba:"por prueba", metro:"por metro lineal", jornada:"por jornada"}[S.mode];
+  document.getElementById("r-k").textContent = `Total cotizado ${unitTxt}${Q.ret ? " (neto de retenciones)" : ""}`;
+  document.getElementById("r-total").textContent = money.format(Q.total);
+  document.getElementById("r-sub").textContent = `Subtotal ${money.format(Q.subtotal)} + IVA ${money.format(Q.iva)}` + (Q.ret ? ` − retenciones ${money.format(Q.rIsr + Q.rIva)}` : "");
+  document.getElementById("k-pr").textContent = nf(R.pruebas,0);
+  document.getElementById("k-jo").textContent = nf(R.jornadas,0);
+  document.getElementById("k-vi").textContent = nf(R.viajes,0);
+  const parts = [["Mano de obra en campo", R.moCampo],["Gabinete, " + (con ? "acta y dictamen" : "informe"), R.moGab],["Vehículo y casetas", R.vehic],["Viáticos", R.viat],["Equipo propio y calibraciones", R.eqPropio],["Equipo, agua y consumibles de obra", R.eqUI],["Imprevistos", R.impr],["Indirectos (fijos prorrateados)", R.indir],["Utilidad", R.util]];
+  const base = R.precio || 1;
+  document.getElementById("stack").innerHTML = parts.map((p,i) => `<i style="width:${Math.max(p[1],0)/base*100}%;background:${COLORS[i]}" title="${p[0]}"></i>`).join("");
+  document.getElementById("brk").innerHTML = parts.map((p,i) => `<div class="row${i===8?" sum":""}"><span class="sw" style="background:${COLORS[i]}"></span><span>${p[0]}</span><span class="p">${nf(p[1]/base*100,0)} %</span><span class="m">${money.format(p[1])}</span></div>`).join("")
+    + `<div class="row sum"><span></span><span>Precio calculado sin IVA</span><span></span><span class="m">${money.format(R.precio)}</span></div>`
+    + (Math.abs(Q.subtotal - R.precio) > 0.5 ? `<div class="row"><span></span><span class="muted">Subtotal cotizado (redondeos)</span><span></span><span class="m muted">${money.format(Q.subtotal)}</span></div>` : "");
+  const w = document.getElementById("warn"); w.innerHTML = R.warn.map(x=>"⚠ "+x).join("<br>"); w.classList.toggle("on", R.warn.length > 0);
+  document.querySelector("#per tbody").innerHTML = R.per.map(p => `<tr><td><span class="dot ${p.sys}"></span>${p.name}</td><td class="num">${nf(p.q,0)}</td><td class="num">${money.format(p.unit)}</td><td class="num">${money0.format(p.sub)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">Sin pruebas capturadas.</td></tr>`;
+  const be = R.margenJor > 0 ? R.fijosMes / R.margenJor : Infinity;
+  document.getElementById("be").innerHTML = `Cada jornada deja <b class="num">${money.format(R.margenJor)}</b> sobre los costos directos. Para cubrir <b class="num">${money0.format(R.fijosMes)}</b> de fijos al mes necesitas <b class="num">${Number.isFinite(be) ? nf(be,1) : "—"}</b> jornadas con este margen. Capturaste ${nf(num(S.jMes),0)}${Number.isFinite(be) && be > num(S.jMes) ? `: <span style="color:var(--bad);font-weight:600">no alcanzan</span>` : `: <span style="color:var(--ok);font-weight:600">sí alcanzan</span>`}.`;
+  renderPreview();
+  review();
+  cmpRender();
+  save();
+  try { localStorage.setItem("cotizador-resumen", JSON.stringify(resumenApp())); } catch(e){}
+}
+
+function renderPreview(){
+  const con = R.con;
+  const cli = S.cNom ? esc(S.cNom) : `<span style="color:#b0352b">[Nombre o razón social del cliente]</span>`;
+  const li = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  document.getElementById("preview").innerHTML = `
+    <div class="dh">
+      <div class="em"><b>${esc(S.eNom)}</b><br>${S.tipoEm === "moral" ? "Persona moral" : "Persona física"} · RFC ${esc(S.eRfc)}<br>${esc(S.eDom)}${S.eTel ? "<br>Tel. " + esc(S.eTel) : ""}${S.eMail ? " · " + esc(S.eMail) : ""}${con ? `<br>Acreditación ${esc(S.eAcr)} · Aprobación ${esc(S.eApr)}` : ""}</div>
+      <div class="q"><div class="t">COTIZACIÓN</div><div>Folio <b>${esc(S.folio)}</b></div><div>${esc(fmtDate(S.fecha))}</div><div>Vigencia ${nf(num(S.vig),0)} días</div></div>
+    </div>
+    <h4>Cliente</h4>
+    <div>${cli} · ${S.tipoCli === "moral" ? "Persona moral" : "Persona física"}${S.cRfc ? " · RFC " + esc(S.cRfc) : ""}${S.cAt ? "<br>Atención: " + esc(S.cAt) : ""}${S.cDom ? "<br>" + esc(S.cDom) : ""}${S.cMail || S.cTel ? "<br>" + esc([S.cMail, S.cTel].filter(Boolean).join(" · ")) : ""}</div>
+    <h4>Obra</h4><div>${esc(S.obra)}${S.ubic ? " · " + esc(S.ubic) : ""}</div>
+    <h4>Servicio</h4><div>${esc(Q.svcName)}. Entregable: ${esc(Q.deliver)}.</div>
+    <table><thead><tr><th>Concepto</th><th>Unidad</th><th class="r">Cantidad</th><th class="r">Precio unitario</th><th class="r">Importe</th></tr></thead>
+      <tbody>${Q.lines.map(l => `<tr><td>${esc(l.c)}</td><td>${l.u}</td><td class="r">${nf(l.q, l.u === "m" ? 1 : 0)}</td><td class="r">${money.format(l.pu)}</td><td class="r">${money.format(l.imp)}</td></tr>`).join("")}</tbody></table>
+    <div class="tot">
+      <div><span>Subtotal</span><span>${money.format(Q.subtotal)}</span></div>
+      <div><span>IVA ${nf(num(S.iva),0)} %</span><span>${money.format(Q.iva)}</span></div>
+      ${Q.ret ? `<div><span>Retención ISR ${nf(num(S.retIsr),2)} %</span><span>−${money.format(Q.rIsr)}</span></div><div><span>Retención IVA ${nf(num(S.retIva),4)} %</span><span>−${money.format(Q.rIva)}</span></div>` : ""}
+      <div class="g"><span>Total</span><span>${money.format(Q.total)}</span></div>
+    </div>
+    <div class="letra">${letras(Q.total)}</div>
+    <h4>Incluye</h4>${li(Q.incluye)}
+    <h4>No incluye</h4>${li(Q.noIncluye)}
+    <h4>Requisitos a cargo del cliente</h4>${li(Q.oblig)}
+    <h4>Condiciones comerciales</h4>${li(Q.cond)}
+    ${S.notas ? `<h4>Notas</h4><div>${esc(S.notas)}</div>` : ""}
+    <div class="legal ${con ? "con" : ""}">${esc(Q.legal)}</div>
+    <div class="firmas"><div>${esc(S.eResp)}<br>${esc(S.eCargo)}<br>${esc(S.eNom)}</div><div>Acepto la cotización<br>${S.cNom ? esc(S.cNom) : "Cliente"}<br>Nombre, firma y fecha</div></div>`;
+}
+
+/* ---------------- PDF ---------------- */
+const pdfSafe = s => String(s ?? "").replace(/[≈→⚠]/g, "").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/−/g,"-");
+function buildPdf(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:"mm", format:"letter"});
+  const W = 215.9, M = 16, CW = W - 2*M;
+  const ink = [21,35,44], gray = [90,106,115];
+  let y = 16;
+  const ensure = h => { if (y + h > 262) { doc.addPage(); y = 18; } };
+  const para = (t, size=9, style="normal", color=ink, indent=0, gap=1.2) => {
+    doc.setFont("helvetica", style); doc.setFontSize(size); doc.setTextColor(...color);
+    const lines = doc.splitTextToSize(pdfSafe(t), CW - indent);
+    lines.forEach(l => { ensure(size * 0.42); doc.text(l, M + indent, y); y += size * 0.42; });
+    y += gap;
+  };
+  const head = t => { y += 2; ensure(10); doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.setTextColor(...ink); doc.text(pdfSafe(t).toUpperCase(), M, y); y += 1.5; doc.setDrawColor(213,220,223); doc.line(M, y, W - M, y); y += 4; };
+  const bullets = arr => arr.forEach(x => { doc.setFont("helvetica","normal"); doc.setFontSize(8.6); const lines = doc.splitTextToSize(pdfSafe(x), CW - 5); ensure(lines.length * 3.7); doc.setTextColor(...ink); doc.text("•", M + 1, y); lines.forEach(l => { doc.text(l, M + 5, y); y += 3.7; }); y += 0.6; });
+
+  // header
+  doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.setTextColor(...ink);
+  doc.text(doc.splitTextToSize(pdfSafe(S.eNom), 115), M, y);
+  doc.setFontSize(18); doc.text("COTIZACIÓN", W - M, y + 1, {align:"right"});
+  doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...gray);
+  const emLines = [`${S.tipoEm === "moral" ? "Persona moral" : "Persona física"} · RFC ${S.eRfc}`, S.eDom, [S.eTel ? "Tel. " + S.eTel : "", S.eMail].filter(Boolean).join(" · ")];
+  if (R.con) emLines.push(`Acreditación ${S.eAcr} · Aprobación ${S.eApr}`);
+  let yy = y + 5; emLines.filter(Boolean).forEach(l => { doc.text(pdfSafe(l), M, yy); yy += 3.8; });
+  doc.setTextColor(...ink);
+  doc.text(`Folio: ${pdfSafe(S.folio)}`, W - M, y + 7, {align:"right"});
+  doc.text(pdfSafe(fmtDate(S.fecha)), W - M, y + 11, {align:"right"});
+  doc.text(`Vigencia: ${nf(num(S.vig),0)} días naturales`, W - M, y + 15, {align:"right"});
+  y = Math.max(yy, y + 17) + 1;
+  doc.setDrawColor(...ink); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); doc.setLineWidth(0.2); y += 6;
+
+  head("Cliente");
+  para(`${S.cNom || "[Nombre o razón social del cliente]"} · ${S.tipoCli === "moral" ? "Persona moral" : "Persona física"}${S.cRfc ? " · RFC " + S.cRfc : ""}`, 9.5, "bold");
+  [S.cAt ? "Atención: " + S.cAt : "", S.cDom, [S.cMail, S.cTel].filter(Boolean).join(" · ")].filter(Boolean).forEach(l => para(l, 8.6, "normal", ink, 0, 0.4));
+  head("Obra"); para(`${S.obra}${S.ubic ? " · " + S.ubic : ""}`, 9);
+  head("Servicio"); para(`${Q.svcName}. Entregable: ${Q.deliver}.`, 9);
+
+  doc.autoTable({
+    startY: y, margin:{left:M, right:M},
+    head: [["Concepto","Unidad","Cantidad","Precio unitario","Importe"]],
+    body: Q.lines.map(l => [pdfSafe(l.c), l.u, nf(l.q, l.u === "m" ? 1 : 0), money.format(l.pu), money.format(l.imp)]),
+    theme: "grid",
+    styles: {font:"helvetica", fontSize:8.3, cellPadding:1.8, textColor:ink, lineColor:[213,220,223], lineWidth:0.2, valign:"top"},
+    headStyles: {fillColor:ink, textColor:255, fontStyle:"bold"},
+    columnStyles: {0:{cellWidth:CW - 104}, 1:{cellWidth:18}, 2:{cellWidth:20, halign:"right"}, 3:{cellWidth:32, halign:"right"}, 4:{cellWidth:34, halign:"right"}}
+  });
+  y = doc.lastAutoTable.finalY + 5;
+  const totRows = [["Subtotal", money.format(Q.subtotal)], [`IVA ${nf(num(S.iva),0)} %`, money.format(Q.iva)]];
+  if (Q.ret) { totRows.push([`Retención ISR ${nf(num(S.retIsr),2)} %`, "-" + money.format(Q.rIsr)]); totRows.push([`Retención IVA ${nf(num(S.retIva),4)} %`, "-" + money.format(Q.rIva)]); }
+  ensure(totRows.length * 5 + 14);
+  doc.setFontSize(9);
+  totRows.forEach(r => { doc.setFont("helvetica","normal"); doc.text(r[0], W - M - 60, y); doc.text(r[1], W - M, y, {align:"right"}); y += 4.8; });
+  doc.setDrawColor(...ink); doc.line(W - M - 60, y - 2.6, W - M, y - 2.6);
+  doc.setFont("helvetica","bold"); doc.setFontSize(10.5); doc.text("Total", W - M - 60, y + 1.5); doc.text(money.format(Q.total), W - M, y + 1.5, {align:"right"}); y += 6;
+  doc.setFont("helvetica","normal"); doc.setFontSize(7.8); doc.setTextColor(...gray);
+  doc.splitTextToSize(letras(Q.total), CW).forEach(l => { doc.text(l, W - M, y, {align:"right"}); y += 3.4; });
+  doc.setTextColor(...ink); y += 2;
+
+  head("Incluye"); bullets(Q.incluye);
+  head("No incluye"); bullets(Q.noIncluye);
+  head("Requisitos a cargo del cliente"); bullets(Q.oblig);
+  head("Condiciones comerciales"); bullets(Q.cond);
+  if (S.notas) { head("Notas"); para(S.notas, 8.6); }
+
+  // legal box
+  doc.setFontSize(8.4); doc.setFont("helvetica","normal");
+  const lg = doc.splitTextToSize(pdfSafe(Q.legal), CW - 6);
+  const bh = lg.length * 3.6 + 4; y += 2; ensure(bh + 2);
+  if (R.con) { doc.setDrawColor(47,122,69); doc.setFillColor(238,246,240); } else { doc.setDrawColor(176,53,43); doc.setFillColor(251,238,236); }
+  doc.roundedRect(M, y, CW, bh, 1.5, 1.5, "FD");
+  doc.setTextColor(...ink); lg.forEach((l,i) => doc.text(l, M + 3, y + 4.5 + i * 3.6));
+  y += bh + 4;
+
+  // signatures
+  ensure(32); y += 16;
+  const half = (CW - 20) / 2;
+  doc.setDrawColor(...ink); doc.line(M, y, M + half, y); doc.line(M + half + 20, y, W - M, y);
+  doc.setFontSize(8.4); doc.setFont("helvetica","normal");
+  [S.eResp, S.eCargo, S.eNom].forEach((t,i) => doc.text(pdfSafe(t), M + half/2, y + 4 + i * 3.8, {align:"center", maxWidth: half}));
+  ["Acepto la cotización", S.cNom || "Cliente", "Nombre, firma y fecha"].forEach((t,i) => doc.text(pdfSafe(t), M + half + 20 + half/2, y + 4 + i * 3.8, {align:"center", maxWidth: half}));
+
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...gray); doc.text(`${pdfSafe(S.folio)} · ${pdfSafe(S.eNom)}`, M, 272); doc.text(`Página ${i} de ${n}`, W - M, 272, {align:"right"}); }
+  return doc;
+}
+
+/* ---------------- resumen y código para la app de gastos ---------------- */
+const EJ = {cInsp:["cInsp"], cAyud:["cAyud"], cHora:["cHora"], km:["km"], rend:["rend"], gas:["gas"], desg:["desg"], casetas:["casetas"], alim:["alim"], hosp:["hosp"], kit:["kit","vida","calib","jAnio"], tap:["tap"], cons:["cons"], comp:["comp"], pipa:["pipa"], fijos:["fijos","jMes"]};
+function resumenApp(){
+  const g = k => num(S[k]), ej = {};
+  Object.keys(EJ).forEach(k => { ej[k] = EJ[k].every(x => S[x] === DEF[x]); });
+  return {folio: S.folio, cli: S.cNom, obra: S.obra, ubic: S.ubic === DEF.ubic ? "" : S.ubic, sub: Q.subtotal, pruebas: R.pruebas, jornadas: R.jornadas, estancia: S.trmode === "estancia",
+    insp: g("insp"), ayud: R.rows.some(r => r.ui && r.q > 0) ? g("ayud") : 0, cInsp: g("cInsp"), cAyud: g("cAyud"), hGab: g("hGab") + (R.con ? g("hDic") + g("hSus") : 0), hGabP: g("hGabP"), cHora: g("cHora"),
+    km: g("km"), rend: g("rend"), gas: g("gas"), desg: g("desg"), casetas: g("casetas"), alim: g("alim"), hosp: g("hosp"),
+    desgDia: (g("kit") / Math.max(g("vida"), 0.1) + g("calib")) / Math.max(g("jAnio"), 1), tap: g("tap"), cons: g("cons"), comp: g("comp"), pipa: g("pipa"), indDia: R.fijosMes / Math.max(g("jMes"), 1), ej};
+}
+function decodeCot(text){
+  const m = String(text).match(/COT1:([A-Za-z0-9_-]+)/); if (!m) return null;
+  let b = m[1].replace(/-/g,"+").replace(/_/g,"/"); while (b.length % 4) b += "=";
+  try { const d = JSON.parse(decodeURIComponent(escape(atob(b)))); return d && typeof d === "object" && !Array.isArray(d) ? d : null; } catch(e){ return null; }
+}
+/* ---------------- solicitud del cliente ---------------- */
+const isNum = v => v !== undefined && v !== "" && v !== "x" && Number.isFinite(Number(v));
+function decodeSol(text){
+  const m = String(text).match(/SOL1:([A-Za-z0-9_-]+)/); if (!m) return null;
+  let b = m[1].replace(/-/g,"+").replace(/_/g,"/"); while (b.length % 4) b += "=";
+  try { const d = JSON.parse(decodeURIComponent(escape(atob(b)))); return d && d.v === 1 ? d : null; } catch(e){ return null; }
+}
+function applySol(d){
+  const has = c => (d.el || []).includes(c);
+  S.sol = d;
+  S.cNom = d.n || ""; S.tipoCli = d.tp === "f" ? "fisica" : "moral"; S.cAt = d.c || ""; S.cTel = d.t || ""; S.cMail = d.e || "";
+  if (d.o) S.obra = d.o; S.ubic = d.u || "";
+  S.mAp = has("ap") && isNum(d.apM) ? String(d.apM) : "0";
+  S.tests.ap.q = !has("ap") ? "0" : isNum(d.apTr) ? String(d.apTr) : isNum(d.apM) ? String(Math.max(1, Math.ceil(Number(d.apM) / 100))) : "0";
+  S.tests.toma.q = has("tm") && isNum(d.tm) ? String(d.tm) : "0";
+  S.mAlc = has("al") && isNum(d.alM) ? String(d.alM) : "0";
+  if (has("al") && isNum(d.pz) && Number(d.pz) > 1 && Number(S.mAlc) > 0) S.sep = String(Math.round(Number(S.mAlc) / (Number(d.pz) - 1)));
+  S.descRed = has("ds") && isNum(d.ds) ? String(d.ds) : "0";
+  S.split = d.met === "n" ? "0" : "100";
+  ["hid","neu"].forEach(k => S.tests[k].q = has("al") ? "" : "0");
+  if (has("al") && isNum(d.tr)) {
+    const tk = d.met === "n" ? "neu" : "hid", ok = tk === "neu" ? "hid" : "neu";
+    S.tests[tk].q = String(d.tr); S.tests[ok].q = "0";
+    if (isNum(d.rn)) S.tests[tk].r = String(d.rn);
+    if (Number(S.mAlc) > 0) S.sep = String(Math.round(Number(S.mAlc) / Number(d.tr) * 10) / 10);
+  }
+  S.tests.pozo.q = !has("pz") ? "0" : has("al") ? "" : (isNum(d.pz) ? String(d.pz) : "0");
+  S.tests.desc.q = !has("ds") ? "0" : has("al") ? "" : (isNum(d.ds) ? String(d.ds) : "0");
+  if (d.nec === "d") S.acred = "con"; else if (d.nec === "p") S.acred = "sin";
+  if (d.eq === "c" || d.eq === "u") TESTS.forEach(t => S.tests[t[0]].w = d.eq === "c" ? "con" : "ui");
+  const pm = {o:"obra", p:"prueba", m:"metro", j:"jornada"}; if (pm[d.pr]) S.mode = pm[d.pr];
+  if (S.yaAcred === "no" && S.acred === "con") S.acred = "sin";
+  if (Array.isArray(d.gr) && d.gr.length) {
+    S.cmp = d.gr.map(g => ({dn:String(g[0] ?? ""), n:String(g[1] ?? ""), L:String(g[2] ?? ""), di:String(g[3] ?? "")}));
+    S.dU = "mm";
+    S.cMet = d.met === "n" && /concreto/i.test(d.alMat || "") ? "A.2 concreto" : "A.1 plástico";
+  }
+}
+const SX = v => v === "x" ? "No sé" : (v || "—");
+function solSummary(){
+  const d = S.sol, box = document.getElementById("solSum");
+  if (!d) { box.innerHTML = ""; return; }
+  const L = {ap:"Agua potable", tm:"Tomas", al:"Alcantarillado", pz:"Pozos", ds:"Descargas"};
+  const rows = [["Solicitante", `${esc(d.n)} · ${d.tp === "f" ? "persona física" : "empresa"}`], ["Contacto", esc([d.c, d.t, d.e].filter(Boolean).join(" · "))], ["Obra", esc([d.o, d.u].filter(Boolean).join(" · "))], ["Constructora", esc(d.con || "—")],
+    ["Qué se prueba", (d.el || []).map(c => L[c]).join(", ")],
+    ...(d.el.includes("ap") ? [["Agua potable", esc(`${SX(d.apM)} m · ${d.apTr ? d.apTr + " tramos · " : ""}${SX(d.apMat)} · ${d.apD || "—"}`)]] : []),
+    ...(d.el.includes("tm") ? [["Tomas", esc(SX(d.tm))]] : []),
+    ...(d.el.includes("al") ? [["Alcantarillado", esc(`${SX(d.alM)} m · ${SX(d.alMat)} · ${d.alD || "—"}`)]] : []),
+    ...(Array.isArray(d.gr) && d.gr.length ? [["Por diámetro", esc(d.gr.map(g => `${g[1]} × DN ${g[0]} mm (${g[2]} m)`).join(" · "))]] : []),
+    ...(isNum(d.tr) ? [["Tramos a probar", esc(`${d.tr} (100 %) · ${d.met === "n" ? "prueba neumática" : "prueba hidrostática"}`)]] : []),
+    ...(d.el.includes("pz") ? [["Pozos", esc(SX(d.pz))]] : []),
+    ...(d.el.includes("ds") ? [["Descargas", esc(SX(d.ds))]] : []),
+    ["Servicio", {d:"Dictamen oficial", p:"Solo pruebas con informe", x:"No sabe"}[d.nec] || "—"], ["Agua, bomba y personal", {c:"La constructora", u:"Que lo incluya la UI", x:"No sabe"}[d.eq] || "—"],
+    ["Precio preferido", {o:"Global", p:"Por prueba", m:"Por metro", j:"Por día", x:"Le da igual"}[d.pr] || "—"], ["Fecha", esc(`${d.fe || "—"} · ${{t:"todas juntas", e:"por etapas", x:"no sabe"}[d.et] || ""}`)], ["Planos", d.pl === "s" ? "Los envía" : "Todavía no"], ...(d.com ? [["Comentarios", esc(d.com)]] : [])];
+  box.innerHTML = `<table class="sol">${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>`;
+}
+function review(){
+  const d = S.sol, items = [], ask = [];
+  const add = (lvl, txt, q) => { items.push([lvl, txt]); if (q) ask.push(q); };
+  if (S.impar === "sí") add("red", "Conflicto de independencia: tú o una empresa ligada participan en la obra. No aceptes el servicio.");
+  if (S.acred === "con" && S.yaAcred === "no") add("red", "Estás cotizando con dictamen sin estar acreditado ni aprobado. Cambia el paso 1 a «Sin acreditación».");
+  if (d && d.nec === "d" && S.yaAcred === "no") add("red", "El cliente pide dictamen oficial y aún no puedes emitirlo. Antes de mandar precio, aclárale que por ahora ofreces pruebas con informe técnico.", "!"+"Por ahora ofrecemos las pruebas con informe técnico de resultados; no sustituye al dictamen oficial. ¿Le sirve así?");
+  if (S.capac === "no") add("red", "No tienes capacidad para las fechas: propón otras fechas antes de cotizar.", "!"+"¿Podemos programar las pruebas en otras fechas?");
+  if (S.impar === "no sé") add("amb", `Confirma quién construye la obra${d && d.con ? ` («${d.con}»)` : ""} y que no tengas relación con esa empresa.`, d && d.con ? null : "Nombre de la empresa que construye o instala la obra.");
+  if (d) {
+    const has = c => (d.el || []).includes(c);
+    if (!d.c) add("amb", "Falta el nombre y cargo del contacto.", "Nombre y cargo de la persona de contacto.");
+    if (has("ap") && !isNum(d.apM)) add("amb", "Faltan los metros de la red de agua potable.", "Metros de tubería de la red de agua potable.");
+    if (has("ap") && (!d.apMat || d.apMat === "x" || !d.apD)) add("amb", "Falta material o diámetro del agua potable.", "Material y diámetros de la red de agua potable.");
+    if (has("ap") && !isNum(d.apTr)) add("amb", "Tramos de agua potable estimados a uno cada 100 m: pide planos con cruceros.", "Planos de la red de agua potable con cruceros (o número de tramos entre cruceros).");
+    if (has("tm") && !isNum(d.tm)) add("amb", "Falta el número de tomas.", "Número de tomas domiciliarias.");
+    if (has("al") && !isNum(d.alM)) add("amb", "Faltan los metros de alcantarillado.", "Metros de tubería de alcantarillado.");
+    if (has("al") && (!d.alMat || d.alMat === "x" || !d.alD)) add("amb", "Falta material o diámetro del alcantarillado (define el método y la Tabla 7).", "Material y diámetros de la tubería de alcantarillado.");
+    if (has("al") && !(has("pz") && isNum(d.pz)) && !isNum(d.tr)) add("amb", "Sin número de pozos: la separación de 40 m es supuesta.", "Número de pozos de visita.");
+    if (has("ds") && !isNum(d.ds)) add("amb", "Falta el número de descargas.", "Número de descargas domiciliarias.");
+    if (d.nec === "x") add("amb", "No sabe si necesita dictamen: oriéntalo según para qué lo quiere.", "!"+"¿Las pruebas son para entregar a la autoridad o al organismo operador, o solo para control de calidad de su obra?");
+    if (d.eq === "x") add("amb", "No sabe quién pone agua, bomba y personal: cambia mucho el precio.", "!"+"¿La constructora pondrá agua, bomba y personal para taponear y llenar, o lo incluimos nosotros?");
+    if (d.pl !== "s") add("amb", "Sin planos: las cantidades son estimadas.", "Planos de la obra, de preferencia en PDF.");
+    if (!d.fe) add("amb", "Sin fecha estimada.", "Fecha estimada para las pruebas.");
+  }
+  const lvl = items.some(i => i[0] === "red") ? "red" : items.some(i => i[0] === "amb") ? "amb" : "ok";
+  const title = {red:"No cotizar todavía: hay que aclarar", amb:"Se puede cotizar con supuestos; pide lo que falta", ok:"Solicitud completa: se puede cotizar"}[lvl];
+  const sub = d ? "" : "<br><span class='small muted'>Sin solicitud importada. Puedes cotizar capturando los datos a mano.</span>";
+  let html = `<div class="sem ${lvl}"><span class="lt"></span><div><b>${title}</b>${sub}</div></div>`;
+  if (items.length) html += `<ul class="chk">${items.map(i => `<li class="${i[0]}"><i></i><span>${esc(i[1])}</span></li>`).join("")}</ul>`;
+  if (ask.length) {
+    const nombre = d && d.c ? d.c.split(",")[0] : "";
+    const needs = ask.filter(a => a[0] !== "!"), qs = ask.filter(a => a[0] === "!").map(a => a.slice(1));
+    let text = `Hola${nombre ? " " + nombre : ""}, gracias por su solicitud${d && d.o ? " para «" + d.o + "»" : ""}.`;
+    if (qs.length) text += "\n\n" + qs.join("\n");
+    if (needs.length) text += `\n\nPara enviarle la cotización necesitamos:\n${needs.map(a => "• " + a).join("\n")}`;
+    text += "\n\nQuedo atento. Saludos.";
+    html += `<div class="askbox"><div class="bar"><span>Mensaje para pedir lo que falta</span><button class="btn ghost" type="button" id="askCopy" style="padding:6px 10px">Copiar</button></div><pre id="askTxt">${esc(text)}</pre></div>`;
+  }
+  document.getElementById("sem").innerHTML = html;
+  const ac = document.getElementById("askCopy");
+  if (ac) ac.onclick = async () => { try { await navigator.clipboard.writeText(document.getElementById("askTxt").textContent); ac.textContent = "Copiado"; } catch(e){ ac.textContent = "Selecciona el texto"; } };
+  solSummary();
+}
+document.getElementById("solImp").addEventListener("click", () => {
+  const m = document.getElementById("solMsg");
+  const cot = decodeCot(document.getElementById("solIn").value);
+  if (cot) {
+    S = Object.assign(JSON.parse(JSON.stringify(DEF)), cot); S.tests = Object.assign({}, JSON.parse(JSON.stringify(DEF.tests)), cot.tests || {});
+    renderFields(); renderTests(); renderCmpIn(); bindAll(); render(); document.getElementById("solIn").value = "";
+    m.textContent = `Cotización ${S.folio} cargada con todos sus costos.`; m.className = "msg ok"; return;
+  }
+  const d = decodeSol(document.getElementById("solIn").value);
+  if (!d) { m.textContent = "No encontré un código «SOL1:» válido. Pega el mensaje completo del cliente."; m.className = "msg err"; return; }
+  applySol(d); renderFields(); renderTests(); renderCmpIn(); bindAll(); render();
+  m.textContent = "Solicitud importada. Revisa el semáforo y los pasos 1 a 8."; m.className = "msg ok";
+});
+document.getElementById("solClr").addEventListener("click", () => { S.sol = null; document.getElementById("solIn").value = ""; render(); document.getElementById("solMsg").textContent = ""; });
+
+/* ---------------- compresor y tiempos (neumática) ---------------- */
+const PCM_M3 = 0.0283168;
+const COMP_SIZES = [20, 35, 50, 60, 75, 100, 130, 185, 250, 375, 600, 750, 900, 1200, 1600];
+function renderCmpIn(){
+  if (!Array.isArray(S.cmp) || !S.cmp.length) S.cmp = JSON.parse(JSON.stringify(DEF.cmp));
+  const uLbl = S.dU === "in" ? "pulg" : "mm";
+  const thDn = document.getElementById("thDn"), thDi = document.getElementById("thDi");
+  if (thDn) thDn.textContent = `DN (${uLbl})`;
+  if (thDi) thDi.textContent = `Diámetro interior (${uLbl})`;
+  document.querySelector("#cmpIn tbody").innerHTML = S.cmp.map((r, i) => `<tr data-i="${i}">
+    <td class="num"><input data-c="dn" aria-label="DN del renglón ${i+1}" inputmode="decimal" value="${esc(r.dn)}"></td>
+    <td class="num"><input data-c="di" aria-label="Diámetro interior del renglón ${i+1}" inputmode="decimal" value="${esc(r.di)}" placeholder="= DN"></td>
+    <td class="num"><input data-c="n" aria-label="Tramos del renglón ${i+1}" inputmode="decimal" value="${esc(r.n)}"></td>
+    <td class="num"><input data-c="L" aria-label="Longitud total del renglón ${i+1}" inputmode="decimal" value="${esc(r.L)}"></td>
+    <td><input data-c="ls" aria-label="Longitud de cada tramo del renglón ${i+1}" value="${esc(r.ls || "")}" placeholder="Ej. 21.5; 19.8; 24" style="width:200px;text-align:left"></td>
+    <td><button class="xrow" type="button" data-x="${i}" aria-label="Quitar renglón ${i+1}">Quitar</button></td></tr>`).join("");
+}
+function cmpCompute(){
+  const g = k => num(S[k]);
+  const a2 = /A\.2/.test(S.cMet || "");
+  const alt = g("cAlt"), patm = 0.101325 * Math.pow(1 - 2.25577e-5 * alt, 5.25588);
+  const pm = a2 ? 0.027 : 0.03 + 0.00981 * g("cHf");
+  const half = /0,0035/.test(S.cDrop || "");
+  const eff = Math.max(g("cEff"), 1) / 100, qEff = g("cPcm") * PCM_M3 * eff, tObj = Math.max(g("cObj"), 0.1), mont = g("cMont");
+  const marg = 1 + g("cMarg") / 100;
+  const tests = [], flags = [];
+  (S.cmp || []).forEach(r => {
+    const dn = parseDia(r.dn, true), di = (parseDia(r.di, false) || dn) / 1000, d = dn / 1000;
+    if (!(dn > 0)) return;
+    let ls = String(r.ls || "").split(/[;\s]+/).map(x => num(x)).filter(x => x > 0);
+    if (!ls.length) { const n = Math.round(num(r.n)), L = num(r.L); if (!(n > 0 && L > 0)) return; ls = Array(n).fill(L / n); }
+    else if (num(r.n) && ls.length !== Math.round(num(r.n))) flags.push(`DN ${dn} mm: capturaste ${ls.length} longitudes pero ${num(r.n)} tramos; se usan las ${ls.length} longitudes.`);
+    if (!a2 && dn > 1500) flags.push(`DN ${dn} mm: la prueba A.1 solo aplica hasta 1 500 mm.`);
+    if (a2 && dn < 200) flags.push(`DN ${dn} mm: la prueba A.2 solo aplica desde 200 mm.`);
+    ls.forEach(La => {
+      const area = Math.PI / 4 * di * di, V = area * La;
+      const fill = V * pm / patm;
+      const est = 0.0005 * Math.PI * di * La * 2;           // pérdida admisible (q de Ramseier) durante 2 min de estabilización
+      const air = fill + est;
+      const pcm = air / tObj / eff / PCM_M3;
+      const tFill = qEff > 0 ? air / qEff : Infinity;
+      let tTest = null;
+      if (!a2) { const k = Math.max(0.0541 * d * La, 1); tTest = 1.02 * d * k / 0.0005 / 60; if (half) tTest /= 2; }
+      tests.push({dn, di, La, V, fill, est, air, pcm, tFill, tTest, tTramo: mont + tFill + 2 + (tTest || 0), force: pm * 1e6 * area});
+    });
+  });
+  tests.forEach((t, i) => t.i = i + 1);
+  const sum = k => tests.reduce((a, t) => a + (t[k] || 0), 0);
+  const crit = tests.reduce((m, t) => !m || t.pcm > m.pcm ? t : m, null);
+  const need = crit ? crit.pcm * marg : 0;
+  const rec = COMP_SIZES.find(c => c >= need) || Math.ceil(need / 50) * 50;
+  const tot = sum("tTramo"), hrs = Math.max(g("cHrs"), 0.5), jor = tot / (hrs * 60);
+  return {a2, patm, pm, half, alt, tests, flags, crit, need, rec, marg, tot, jor, N: tests.length, perJor: jor > 0 ? tests.length / jor : 0,
+    sV: sum("V"), sFill: sum("fill"), sEst: sum("est"), sAir: sum("air"), sTF: sum("tFill"), sTT: sum("tTest"), userOk: g("cPcm") >= need, tFillCritUser: crit ? crit.tFill : 0};
+}
+const fmtMin = m => !Number.isFinite(m) ? "—" : m >= 60 ? `${Math.floor(m/60)} h ${String(Math.round(m % 60)).padStart(2,"0")} min` : `${nf(m, 1)} min`;
+/* Diámetros: pulgadas nominales → DN métrico */
+const NOM_IN = {2:50, 2.5:63, 3:75, 4:100, 6:150, 8:200, 10:250, 12:300, 14:350, 15:375, 16:400, 18:450, 20:500, 21:525, 24:600, 27:675, 30:750, 36:900, 42:1050, 48:1200, 54:1350, 60:1500, 72:1800};
+const IN_EXTRA = {380:15, 457:18, 610:24, 762:30, 914:36};
+const nomIn = mm => { for (const k in NOM_IN) if (NOM_IN[k] === mm) return Number(k); return IN_EXTRA[mm] || 0; };
+const inch = dn => { const k = nomIn(dn); return k ? String(k).replace(".", ",") + "″" : ""; };
+function parseDia(raw, nominal){
+  let s = String(raw ?? "").trim().toLowerCase().replace(/,/g, ".");
+  if (!s) return 0;
+  let isIn = S.dU === "in";
+  const mIn = /\s*("|″|''|in\.?|pulg(?:adas?)?\.?)$/;
+  if (/\s*mm$/.test(s)) { isIn = false; s = s.replace(/\s*mm$/, ""); }
+  else if (mIn.test(s)) { isIn = true; s = s.replace(mIn, ""); }
+  s = s.trim();
+  let v;
+  const fr = s.match(/^(?:(\d+(?:\.\d+)?)[\s-]+)?(\d+)\/(\d+)$/);
+  if (fr) v = (fr[1] ? Number(fr[1]) : 0) + Number(fr[2]) / Number(fr[3]);
+  else v = Number(s);
+  if (!(v > 0)) return 0;
+  if (!isIn) return v;
+  return nominal ? (NOM_IN[v] || Math.round(v * 25.4)) : Math.round(v * 25.4 * 10) / 10;
+}
+function convertCmpUnits(from, to){
+  (S.cmp || []).forEach(r => ["dn", "di"].forEach(k => {
+    const raw = String(r[k] ?? "").trim();
+    if (!raw || /[a-z"″']/i.test(raw)) return;
+    const v = num(raw); if (!(v > 0)) return;
+    if (from === "mm" && to === "in") r[k] = String(k === "dn" && nomIn(v) ? nomIn(v) : Math.round(v / 25.4 * 100) / 100);
+    else if (from === "in" && to === "mm") r[k] = String(k === "dn" ? (NOM_IN[v] || Math.round(v * 25.4)) : Math.round(v * 25.4 * 10) / 10);
+  }));
+}
+function bindDU(){
+  const el = document.getElementById("dU"); if (!el) return;
+  const cur = () => S.dU || "mm";
+  const sync = () => el.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === cur()));
+  el.onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.v === cur()) return; convertCmpUnits(cur(), b.dataset.v); S.dU = b.dataset.v; sync(); renderCmpIn(); render(); };
+  sync();
+}
+function buildTechPdf(JsPDF, C, I){
+  const N = (v, d) => new Intl.NumberFormat("es-MX", {minimumFractionDigits: d, maximumFractionDigits: d}).format(v);
+  const safe = s => String(s ?? "").replace(/[≈→⚠]/g, "").replace(/[‘’]/g, "'").replace(/[“”″]/g, '"').replace(/−/g, "-").replace(/≥/g, ">=").replace(/≤/g, "<=").replace(/³/g, "3");
+  const mins = m => !Number.isFinite(m) ? "-" : m >= 60 ? `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")} min` : `${N(m, 1)} min`;
+  const INCH = {50:2, 63:2.5, 75:3, 100:4, 150:6, 200:8, 250:10, 300:12, 350:14, 375:15, 400:16, 450:18, 500:20, 525:21, 600:24, 675:27, 750:30, 900:36, 1050:42, 1200:48, 1350:54, 1500:60, 380:15, 457:18, 610:24, 762:30, 914:36};
+  const dia = dn => { const k = INCH[Math.round(dn)]; return (k ? String(k) + '" · ' : "") + N(dn, 0) + " mm"; };
+  const doc = new JsPDF({unit: "mm", format: "letter", orientation: "landscape"});
+  const W = 279.4, H = 215.9, M = 12, CW = W - 2 * M;
+  const ink = [21, 35, 44], gray = [90, 106, 115], line = [213, 220, 223], soft = [232, 241, 246];
+  const pm = C.pm, kpa = pm * 1000;
+  const fullT = t => t.tTest === null ? null : (C.half ? t.tTest * 2 : t.tTest);
+  const header = sub => {
+    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.setTextColor(...ink);
+    doc.text(C.a2 ? "RESUMEN TÉCNICO · PRUEBAS NEUMÁTICAS EN CONCRETO (A.2)" : "RESUMEN TÉCNICO · PRUEBAS NEUMÁTICAS EN PLÁSTICO (A.1)", M, 14);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(...gray);
+    doc.text(safe(`NOM-001-CONAGUA-2011, Apéndice A · ${sub}`), M, 19);
+    doc.setTextColor(...ink);
+    doc.text(safe(`Folio ${I.folio}`), W - M, 14, {align: "right"});
+    doc.text(safe(I.fecha), W - M, 19, {align: "right"});
+    doc.setFont("helvetica", "bold"); doc.setFontSize(9.5);
+    const ob = doc.splitTextToSize(safe(`${I.obra}${I.ubic ? " · " + I.ubic : ""}`), CW);
+    doc.text(ob[0], M, 25.5);
+    doc.setDrawColor(...ink); doc.setLineWidth(0.5); doc.line(M, 28, W - M, 28); doc.setLineWidth(0.2);
+  };
+  header("Hoja de apoyo en campo");
+  const cards = [
+    ["Presión de prueba", `${N(pm, 4)} MPa`, `${N(kpa, 1)} kPa · ${N(pm * 10, 2)} bar · ${N(pm * 145.038, 2)} psi${!C.a2 && I.cHf > 0 ? ` · incluye freático ${N(I.cHf, 2)} m` : ""}`],
+    ["Criterio de caída", C.a2 ? "Según A.2" : "0.007 MPa en T", C.a2 ? "Tabla A2 pendiente" : "7 kPa · 0.07 bar · 1.02 psi; o 0.0035 MPa en T/2"],
+    ["Máximo permitido", "0.06 MPa", "60 kPa · 0.6 bar · 8.7 psi: válvula de alivio"],
+    ["Compresor", `${N(C.rec, 0)} PCM`, `Recomendado. El tuyo: ${N(I.cPcm, 0)} PCM${C.userOk ? " (alcanza)" : " (no alcanza el margen)"}`],
+    ["Aire y tiempo", `${N(C.sAir, 1)} m³`, `${mins(C.tot)} de campo · ${N(C.jor, 1)} jornadas`],
+    ["Sitio", `${N(C.alt, 0)} msnm`, `Presión atmosférica ${N(C.patm * 1000, 1)} kPa`],
+  ];
+  const cw = (CW - 5 * 3) / 6;
+  cards.forEach((c, i) => {
+    const x = M + i * (cw + 3), y = 32;
+    doc.setFillColor(...soft); doc.setDrawColor(...line); doc.roundedRect(x, y, cw, 19, 1.2, 1.2, "FD");
+    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...gray); doc.text(safe(c[0]).toUpperCase(), x + 2.5, y + 4.5);
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...ink); doc.text(safe(c[1]), x + 2.5, y + 10.5);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(6.6); doc.setTextColor(...gray);
+    doc.splitTextToSize(safe(c[2]), cw - 5).slice(0, 2).forEach((l, k) => doc.text(l, x + 2.5, y + 14.3 + k * 2.8));
+  });
+  const body = C.tests.map(t => {
+    const T = fullT(t), f = t.force;
+    return [String(t.i), safe(dia(t.dn)), N(t.La, 2), N(t.V, 2), N(t.air, 2), mins(t.tFill),
+      T === null ? "Tabla A2" : mins(T), T === null ? "-" : mins(T / 2), `${N(f / 1000, 1)} kN (${N(f / 9806.65, 1)} t)`, "", "", "", "Sí  /  No"];
+  });
+  body.push(["", `Total (${C.N})`, N(C.tests.reduce((a, t) => a + t.La, 0), 2), N(C.sV, 1), N(C.sAir, 1), mins(C.sTF),
+    C.a2 ? "-" : mins(C.tests.reduce((a, t) => a + (fullT(t) || 0), 0)), C.a2 ? "-" : mins(C.tests.reduce((a, t) => a + (fullT(t) || 0), 0) / 2), "", "", "", "", ""]);
+  const critRow = C.crit ? C.crit.i - 1 : -1, lastRow = body.length - 1;
+  doc.autoTable({
+    startY: 55, margin: {left: M, right: M, top: 32, bottom: 14},
+    head: [["#", "Diámetro", "Long. (m)", "Vol. tubo (m3)", "Aire (m3)", `Llenado (${N(I.cPcm, 0)} PCM)`, C.a2 ? "Tiempo TT" : "T · caída 0.007 MPa", "T/2 · caída 0.0035", "Empuje por tapón", "Hora inicio", "P inicial", "Tiempo / caída observada", "Cumple"]],
+    body,
+    theme: "grid",
+    styles: {font: "helvetica", fontSize: 7.4, cellPadding: 1.1, textColor: ink, lineColor: line, lineWidth: 0.2, valign: "middle", minCellHeight: 5.9},
+    headStyles: {fillColor: ink, textColor: 255, fontStyle: "bold", fontSize: 7, minCellHeight: 7},
+    columnStyles: {0: {cellWidth: 8, halign: "center"}, 1: {cellWidth: 25}, 2: {cellWidth: 15, halign: "right"}, 3: {cellWidth: 17, halign: "right"}, 4: {cellWidth: 15, halign: "right"},
+      5: {cellWidth: 19, halign: "right"}, 6: {cellWidth: 22, halign: "right", fontStyle: "bold"}, 7: {cellWidth: 21, halign: "right"}, 8: {cellWidth: 25, halign: "right"},
+      9: {cellWidth: 18}, 10: {cellWidth: 18}, 11: {cellWidth: 30}, 12: {halign: "center", textColor: gray}},
+    didParseCell: d => {
+      if (d.section !== "body") return;
+      if (d.row.index === critRow) d.cell.styles.fillColor = soft;
+      if (d.row.index === lastRow) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [244, 246, 247]; }
+    },
+    didDrawPage: d => { if (d.pageNumber > 1) header("Hoja de apoyo en campo (continuación)"); }
+  });
+  const notes = [];
+  if (C.crit) notes.push(`Fila sombreada: prueba más grande (#${C.crit.i}), la que dimensiona el compresor: ${N(C.crit.air, 2)} m³ de aire, ${N(C.crit.pcm, 1)} PCM para llenarla en ${N(I.cObj, 0)} min.`);
+  if (!C.a2) notes.push("T de la Tabla A1 (fórmula de Ramseier). Cumple si la caída tarda más que T (o más que T/2 si se usa la caída de 0.0035 MPa).");
+  if (C.tests.some(t => t.La === C.tests[0].La) && !I.hasLs) notes.push("Longitudes promedio por diámetro: confirma la longitud real de cada tramo en campo y corrige T si cambia.");
+  notes.push(`Tiempos de campo con ${N(I.cMont, 0)} min de montaje por tramo, 2 min de estabilización y ${N(I.cHrs, 1)} h efectivas por jornada.`);
+  doc.addPage(); header("Secuencia, equipo y seguridad");
+  const colW = (CW - 10) / 2;
+  const col = (x, y0, blocks) => {
+    let yy = y0;
+    blocks.forEach(([title, items, ordered]) => {
+      doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...ink); doc.text(safe(title).toUpperCase(), x, yy); yy += 1.4;
+      doc.setDrawColor(...line); doc.line(x, yy, x + colW, yy); yy += 4;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.2);
+      items.forEach((it, k) => {
+        const mark = ordered ? `${k + 1}.` : "[  ]";
+        const ls = doc.splitTextToSize(safe(it), colW - 8);
+        doc.setTextColor(...gray); doc.text(mark, x, yy); doc.setTextColor(...ink);
+        ls.forEach(l => { doc.text(l, x + 7, yy); yy += 3.6; }); yy += 0.8;
+      });
+      yy += 3;
+    });
+    return yy;
+  };
+  const dns = [...new Set(C.tests.map(t => t.dn))].sort((a, b) => a - b);
+  const maxF = C.tests.reduce((m, t) => t.force > m.force ? t : m, C.tests[0]);
+  const plugs = dns.map(dn => `Par de tapones de ${dia(dn)} (${C.tests.filter(t => t.dn === dn).length} prueba(s)): uno con conexión y uno ciego, anclados contra el pozo.`);
+  const yL = col(M, 34, [
+    ["Antes de salir", [
+      "Acuerdo escrito de factibilidad para prueba neumática (residente del organismo operador y responsable de la instalación).",
+      `Compresor de al menos ${N(C.rec, 0)} PCM, con manguera, regulador y filtro.`,
+      ...plugs,
+      "Banco de control con manómetro de división 0.001 MPa (calibrado), válvula de cierre y válvula de alivio calibrada a 0.06 MPa.",
+      "Cronómetro, termómetro, flexómetro, hoja de campo del PT-HER-01, cámara y equipo de protección personal.",
+    ]],
+    ["En sitio, antes de cada tramo", [
+      "Relleno que fije la tubería y tramo limpio; anotar cualquier condición anormal.",
+      "Medir el nivel freático sobre la tubería (hf): si existe, la presión de prueba es 0.03 MPa + 0.00981 x hf, sin pasar de 0.06 MPa.",
+      "Confirmar diámetro y longitud reales del tramo y su numeración en el croquis.",
+    ]],
+  ]);
+  const criterio = C.a2
+    ? "Criterio según A.2 (tabla A2 pendiente): no emitir resultado sin el criterio confirmado."
+    : "Cumple si la presión tarda más que T en caer 0.007 MPa (o más que T/2 en caer 0.0035 MPa). No cumple si cae antes: se informa, el responsable de la obra repara y el tramo se vuelve a probar.";
+  const yR = col(M + colW + 10, 34, [
+    ["Secuencia de prueba", [
+      "Colocar primero el tapón de aguas arriba y después el de aguas abajo; anclarlos.",
+      "Conectar el banco de control fuera del pozo. Nadie dentro del pozo ni frente a los tapones con presión.",
+      `Introducir aire lentamente hasta ${N(pm, 4)} MPa (${N(kpa, 1)} kPa).`,
+      "Mantener la presión al menos 2 min para estabilizar la temperatura, reponiendo aire.",
+      "Cerrar el suministro, anotar la presión inicial y la hora, e iniciar el cronómetro.",
+      "Registrar el tiempo en que la presión cae 0.007 MPa (o 0.0035 MPa). Si se cumple T sin caída, se puede terminar.",
+      "Despresurizar por completo; después desinflar y retirar los tapones.",
+    ], true],
+    ["Criterio", [criterio], true],
+    ["Seguridad", [
+      `Empuje máximo: ${N(maxF.force / 1000, 1)} kN (${N(maxF.force / 9806.65, 1)} t) en el tapón de ${dia(maxF.dn)}. Verificar capacidad y anclaje.`,
+      "Zona de exclusión frente a los tapones y en los pozos mientras haya presión.",
+      "Nunca pasar de 0.06 MPa; probar la válvula de alivio al inicio de cada jornada.",
+      "Probar con temperatura estable (sombra) y anotar la temperatura al inicio y al final.",
+      "Solo alcantarillado por gravedad; en plástico, DN hasta 1,500 mm.",
+    ]],
+  ]);
+  let yn = Math.max(yL, yR) + 1;
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(...ink); doc.text("NOTAS DE LA TABLA", M, yn); yn += 1.4;
+  doc.setDrawColor(...line); doc.line(M, yn, W - M, yn); yn += 4;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(7.8); doc.setTextColor(...ink);
+  notes.forEach(t => { doc.splitTextToSize(safe("• " + t), CW).forEach(l => { if (yn > H - 12) { doc.addPage(); header("Notas (continuación)"); yn = 34; } doc.text(l, M, yn); yn += 3.4; }); });
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(...gray);
+    doc.text(safe(`${I.folio} · Hoja de apoyo en campo: no sustituye el registro de campo del PT-HER-01 ni el ${I.con ? "dictamen" : "informe técnico"}.`), M, H - 7);
+    doc.text(`Página ${i} de ${n}`, W - M, H - 7, {align: "right"});
+  }
+  return doc;
+}
+let CM;
+function cmpRender(){
+  CM = cmpCompute();
+  const C = CM;
+  const rowsHtml = C.tests.map(t => {
+    const isC = C.crit && t.i === C.crit.i, tf = t.force / 9806.65;
+    return `<tr${isC ? ' style="background:var(--alc-soft)"' : ""}><td class="num">${t.i}</td><td style="white-space:nowrap">${inch(t.dn) ? inch(t.dn) + " · " : ""}${nf(t.dn,0)} mm</td>
+      <td class="num">${nf(t.La,2)}</td><td class="num">${nf(t.V,2)}</td><td class="num">${nf(t.fill,2)}</td><td class="num">${nf(t.est,2)}</td>
+      <td class="num"><b>${nf(t.air,2)}</b></td><td class="num">${isC ? "<b>" : ""}${nf(t.pcm,1)}${isC ? "</b>" : ""}</td>
+      <td class="num ${t.tFill > 30 ? "flag-warn" : ""}">${fmtMin(t.tFill)}</td><td class="num">${t.tTest === null ? "Tabla A2 pendiente" : fmtMin(t.tTest)}</td>
+      <td class="num ${tf > 5 ? "flag-warn" : ""}">${nf(t.force/1000,1)} kN <span class="small muted">≈ ${nf(tf,1)} t</span></td></tr>`;
+  }).join("");
+  const totHtml = C.N ? `<tr style="font-weight:600;border-top:2px solid var(--line)"><td></td><td>Total (${C.N})</td><td class="num">${nf(C.tests.reduce((a,t)=>a+t.La,0),2)}</td><td class="num">${nf(C.sV,1)}</td><td class="num">${nf(C.sFill,1)}</td><td class="num">${nf(C.sEst,1)}</td><td class="num">${nf(C.sAir,1)}</td><td></td><td class="num">${fmtMin(C.sTF)}</td><td class="num">${C.a2 ? "—" : fmtMin(C.sTT)}</td><td></td></tr>` : "";
+  const tb = document.querySelector("#cmpOut tbody"), th = (rowsHtml + totHtml) || `<tr><td colspan="11" class="muted">Captura al menos un diámetro con tramos y longitud.</td></tr>`;
+  if (tb.dataset.h !== th) { tb.innerHTML = th; tb.dataset.h = th; }
+  let big = "";
+  if (C.N) {
+    const c = C.crit;
+    big = `<div class="sem ${C.userOk ? "ok" : "amb"}" style="margin-top:12px"><span class="lt"></span><div><b>Compresor necesario: ${C.rec} PCM</b><br>
+      <span class="small">Las pruebas se hacen en serie, así que el compresor se dimensiona por la prueba más grande: la <b>#${c.i}</b> (${inch(c.dn) ? inch(c.dn) + ", " : ""}${nf(c.dn,0)} mm, ${nf(c.La,2)} m), con ${nf(c.air,2)} m³ de aire y ${nf(c.pcm,1)} PCM para llenarla en ${nf(num(S.cObj),0)} min. Con ${nf(num(S.cMarg),0)} % de margen pide ${nf(C.need,1)} PCM: la medida comercial siguiente es ${C.rec} PCM. ${C.userOk ? `Tu compresor de ${nf(num(S.cPcm),0)} PCM alcanza: llena la prueba más grande en ${fmtMin(C.tFillCritUser)}.` : `Tu compresor de ${nf(num(S.cPcm),0)} PCM no alcanza el margen: tardaría ${fmtMin(C.tFillCritUser)} en llenar la prueba más grande.`}</span></div></div>
+    <div class="cmp-sum">
+      <div><b>${nf(C.pm,4)} MPa</b><span>Presión de prueba · atmosférica a ${nf(C.alt,0)} msnm: ${nf(C.patm*1000,1)} kPa</span></div>
+      <div><b>${nf(C.sAir,1)} m³</b><span>Aire libre para las ${C.N} pruebas</span></div>
+      <div><b>${fmtMin(C.sTF + C.sTT)}</b><span>Llenado + prueba (sin montaje)</span></div>
+      <div><b>${fmtMin(C.tot)}</b><span>Tiempo de campo con montaje y estabilización</span></div>
+      <div><b>${nf(C.jor,1)} jornadas</b><span>Con ${nf(num(S.cHrs),1)} h efectivas → ${nf(C.perJor,1)} pruebas por jornada</span></div>
+    </div>
+    <div class="toolbar" style="margin-top:10px"><button class="btn" type="button" id="cmpApply">Usar en el paso 3: ${C.N} pruebas neumáticas, ${nf(C.perJor,1)} por jornada</button><button class="btn ghost" type="button" id="cmpPdf">PDF técnico de pruebas</button><span class="msg" id="cmpMsg" aria-live="polite"></span></div>`;
+  }
+  const notes = C.flags.slice();
+  if (!C.a2 && C.pm > 0.06) notes.push("La presión de prueba excede 0,06 MPa por el nivel freático: no realizar la neumática (A.1).");
+  if (C.tests.some(t => t.force / 9806.65 > 5)) notes.push("Empuje mayor a 5 t en algún tapón: verifica la capacidad del tapón y su anclaje contra el pozo.");
+  if (!C.a2 && C.tests.some(t => t.dn > 1000)) notes.push("DN mayor a 1 000 mm: fuera de la Tabla A1, tiempo calculado con la fórmula (criterio pendiente).");
+  if (C.N && C.tests.some(t => t.La === C.tests[0].La) && !(S.cmp || []).some(r => String(r.ls || "").trim())) notes.push("Longitudes promedio por diámetro: captura la longitud de cada tramo para afinar el compresor y los tiempos.");
+  const box = document.getElementById("cmpSum"), html = big + (notes.length ? `<div class="warnbox on" style="margin:10px 0 0">${notes.map(n => "⚠ " + esc(n)).join("<br>")}</div>` : "");
+  if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
+}
+document.getElementById("cmpSum").addEventListener("click", e => {
+  if (!e.target.closest("#cmpApply") || !CM || !CM.N) return;
+  S.tests.neu.q = String(Math.round(CM.N)); S.tests.neu.r = String(Math.max(0.1, Math.round(CM.perJor * 10) / 10)).replace(".", ",");
+  renderTests(); render();
+  const m = document.getElementById("cmpMsg"); if (m) { m.textContent = "Aplicado en el paso 3."; m.className = "msg ok"; }
+});
+document.getElementById("cmpSum").addEventListener("click", async e => {
+  if (!e.target.closest("#cmpPdf") || !CM || !CM.N) return;
+  const m = document.getElementById("cmpMsg");
+  const say = (t, c) => { if (m) { m.textContent = t; m.className = "msg " + (c || ""); } };
+  if (!window.jspdf || !window.jspdf.jsPDF) { say("No se pudo cargar el generador de PDF. Recarga la página.", "err"); return; }
+  try {
+    const info = {folio: S.folio, obra: S.obra, ubic: S.ubic, fecha: fmtDate(S.fecha), cPcm: num(S.cPcm), cObj: num(S.cObj), cMont: num(S.cMont), cHrs: num(S.cHrs), cHf: num(S.cHf), con: S.acred === "con", hasLs: (S.cmp || []).some(r => String(r.ls || "").trim())};
+    const tdoc = buildTechPdf(window.jspdf.jsPDF, CM, info);
+    const safeN = s => String(s).replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80).replace(/[.\s]+$/, "");
+    const tname = `${safeN(S.folio)} resumen tecnico de pruebas.pdf`;
+    if (downloads) { await downloads.save({filename: tname, data: tdoc.output("blob")}); say("PDF técnico guardado.", "ok"); }
+    else { tdoc.save(tname); say("PDF técnico descargado. Si no aparece, revisa tu carpeta de Descargas.", "ok"); }
+  } catch (err) {
+    const code = err && err.code;
+    say(code === "declined" ? "Descarga cancelada." : code === "rate_limited" ? "Hay otra descarga pendiente; intenta en unos segundos." : "No se pudo guardar el PDF en esta vista.", code === "declined" ? "" : "err");
+  }
+});
+document.getElementById("cmpIn").addEventListener("input", e => {
+  const tr = e.target.closest("tr[data-i]"); if (!tr || !e.target.dataset.c) return;
+  S.cmp[Number(tr.dataset.i)][e.target.dataset.c] = e.target.value; render();
+});
+document.getElementById("cmpIn").addEventListener("click", e => {
+  const b = e.target.closest("[data-x]"); if (!b) return;
+  S.cmp.splice(Number(b.dataset.x), 1); if (!S.cmp.length) S.cmp.push({dn:"", di:"", n:"", L:""}); renderCmpIn(); render();
+});
+document.getElementById("cmpAdd").addEventListener("click", () => { S.cmp.push({dn:"", di:"", n:"", L:""}); renderCmpIn(); const ins = document.querySelectorAll("#cmpIn tbody tr:last-child input"); if (ins[0]) ins[0].focus(); });
+
+const msg = (t, cls) => { const m = document.getElementById("msg"); m.textContent = t; m.className = "msg " + (cls || ""); };
+let downloads = null;
+if (window.claude && typeof window.claude.use === "function") {
+  window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+}
+document.getElementById("pdf").addEventListener("click", async () => {
+  if (!S.cNom.trim()) { msg("Captura el nombre o razón social del cliente en el paso 8.", "err"); document.getElementById("i-cNom").focus(); return; }
+  if (!window.jspdf || !window.jspdf.jsPDF) { msg("No se pudo cargar el generador de PDF. Revisa tu conexión y recarga la página.", "err"); return; }
+  try {
+    const pdfDoc = buildPdf();
+    const safe = s => String(s).replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80).replace(/[.\s]+$/, "");
+    const fname = `${safe(S.folio)} ${safe(S.cNom)}.pdf`;
+    if (downloads) { await downloads.save({filename: fname, data: pdfDoc.output("blob")}); msg("PDF guardado.", "ok"); }
+    else { pdfDoc.save(fname); msg("PDF descargado. Si no aparece, revisa tu carpeta de Descargas o permite las descargas en el navegador.", "ok"); }
+  } catch (e) {
+    const code = e && e.code;
+    if (code === "declined") msg("Descarga cancelada.", "");
+    else if (code === "rate_limited") msg("Hay otra descarga pendiente; intenta en unos segundos.", "err");
+    else msg("No se pudo guardar el PDF en esta vista.", "err");
+  }
+});
+document.getElementById("copy").addEventListener("click", async () => {
+  const lines = [`COTIZACIÓN ${S.folio} — ${S.cNom || "[cliente]"}`, `Obra: ${S.obra}`, `Servicio: ${Q.svcName}`, "",
+    ...Q.lines.map(l => `${l.c}: ${nf(l.q, l.u === "m" ? 1 : 0)} ${l.u} × ${money.format(l.pu)} = ${money.format(l.imp)}`), "",
+    `Subtotal: ${money.format(Q.subtotal)}`, `IVA: ${money.format(Q.iva)}`, ...(Q.ret ? [`Retenciones: -${money.format(Q.rIsr + Q.rIva)}`] : []), `Total: ${money.format(Q.total)}`, "", Q.legal];
+  try { await navigator.clipboard.writeText(lines.join("\n")); msg("Resumen copiado.", "ok"); } catch(e){ msg("No se pudo copiar en este navegador.", "err"); }
+});
+
+/* ---------------- events ---------------- */
+document.addEventListener("input", e => {
+  const id = e.target.dataset.id;
+  if (id) { S[id] = e.target.value; render(); return; }
+  const tr = e.target.closest("#tests tr[data-t]");
+  if (tr) { S.tests[tr.dataset.t][e.target.dataset.f] = e.target.value; render(); }
+});
+document.addEventListener("change", e => {
+  const id = e.target.dataset.id; if (id) { S[id] = e.target.value; render(); return; }
+  const tr = e.target.closest("#tests tr[data-t]"); if (tr) { S.tests[tr.dataset.t][e.target.dataset.f] = e.target.value; render(); }
+});
+function segBind(id, key, after){
+  const el = document.getElementById(id);
+  const sync = () => el.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S[key]));
+  el.onclick = e => { const b = e.target.closest("button"); if (!b) return; S[key] = b.dataset.v; sync(); if (after) after(); render(); };
+  sync();
+}
+function bindAll(){ segBind("acred","acred", syncOnly); segBind("mode","mode"); segBind("trmode","trmode"); segBind("tipoCli","tipoCli"); segBind("tipoEm","tipoEm"); bindDU(); }
+document.getElementById("reset").addEventListener("click", () => { const keep = {}; ["cNom","cRfc","cAt","cMail","cTel","cDom","eNom","eRfc","eDom","eTel","eMail","eResp","eCargo","eAcr","eApr"].forEach(k => keep[k] = S[k]); S = Object.assign(JSON.parse(JSON.stringify(DEF)), keep); renderFields(); renderTests(); renderCmpIn(); bindAll(); render(); msg("Costos restablecidos; se conservaron los datos del cliente y del emisor.", "ok"); });
+
+renderFields(); renderTests(); renderCmpIn(); bindAll(); render();
+/* ---------------- mis cotizaciones (guardadas en el cotizador) ---------------- */
+(function(){
+  const $ = id => document.getElementById(id);
+  const qMsg = (t, c) => { const m = $("qMsg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } };
+  const ESTADOS = ["Borrador", "Enviada", "Aceptada", "Rechazada"];
+  const COL = "cotizaciones";
+  let db = null, QS = [], armed = null, armTimer = null;
+  const docId = f => (String(f || "").trim().replace(/[^A-Za-z0-9_.~:@+-]+/g, "-").replace(/^\.+$/, "x").slice(0, 120)) || "sin-folio";
+  const nextFolio = () => {
+    const y = new Date().getFullYear(); let mx = 0;
+    QS.concat([{folio: S.folio}]).forEach(q => { const m = String(q.folio || "").match(/^COT-(\d{4})-(\d+)$/); if (m && Number(m[1]) === y) mx = Math.max(mx, Number(m[2])); });
+    return `COT-${y}-${String(mx + 1).padStart(3, "0")}`;
+  };
+  const fmtUpd = s => { const d = new Date(s); return isNaN(d) ? "—" : d.toLocaleDateString("es-MX", {day: "2-digit", month: "short", year: "numeric"}) + " " + d.toLocaleTimeString("es-MX", {hour: "2-digit", minute: "2-digit"}); };
+  const redraw = () => { renderFields(); renderTests(); renderCmpIn(); bindAll(); render(); const si = $("solIn"); if (si) si.value = ""; };
+  const loadState = st => {
+    const saved = JSON.parse(st);
+    S = Object.assign(JSON.parse(JSON.stringify(DEF)), saved);
+    S.tests = Object.assign({}, JSON.parse(JSON.stringify(DEF.tests)), saved.tests || {});
+    redraw();
+  };
+  function list(){
+    const tb = document.querySelector("#qList tbody"); if (!tb) return;
+    const f = (($("qFind") || {}).value || "").toLowerCase().trim();
+    const rows = QS.filter(q => !f || [q.folio, q.cli, q.obra, q.ubic, q.estado].join(" ").toLowerCase().includes(f));
+    if (!rows.length) { tb.innerHTML = `<tr><td colspan="7" class="muted">${QS.length ? "Sin coincidencias." : (db ? "Aún no hay cotizaciones guardadas. Usa «Guardar cotización actual»." : "Sin conexión al almacenamiento de cotizaciones.")}</td></tr>`; return; }
+    tb.innerHTML = rows.map(q => `<tr data-q="${esc(q.id)}"${q.folio === S.folio ? ' style="background:var(--soft)"' : ""}>
+      <td class="mono" style="white-space:nowrap"><b>${esc(q.folio)}</b></td>
+      <td>${esc(q.cli || "—")}</td>
+      <td>${esc(q.obra || "")}${q.ubic ? `<br><span class="small muted">${esc(q.ubic)}</span>` : ""}</td>
+      <td class="num">${typeof q.total === "number" && isFinite(q.total) ? money.format(q.total) : "—"}</td>
+      <td><select data-qe aria-label="Estado de ${esc(q.folio)}">${ESTADOS.map(e => `<option${e === (q.estado || "Borrador") ? " selected" : ""}>${e}</option>`).join("")}</select></td>
+      <td class="small" style="white-space:nowrap">${esc(fmtUpd(q.upd))}</td>
+      <td style="white-space:nowrap"><button class="xrow" type="button" data-qa="open">Abrir</button> <button class="xrow" type="button" data-qa="dup">Duplicar</button> <button class="xrow" type="button" data-qa="del"${armed === q.id ? ' style="color:var(--bad);border-color:var(--bad)"' : ""}>${armed === q.id ? "¿Borrar? Clic otra vez" : "Borrar"}</button></td></tr>`).join("");
+  }
+  const off = t => { const s = $("qSave"); if (s) s.disabled = true; const n = $("qNote"); if (n) n.textContent = t; list(); };
+
+  $("qFind").addEventListener("input", list);
+
+  $("qSave").addEventListener("click", async () => {
+    if (!db) return;
+    const folio = String(S.folio || "").trim();
+    if (!folio) { qMsg("Captura un folio en el paso 8 antes de guardar.", "err"); return; }
+    const id = docId(folio), prev = QS.find(q => q.id === id);
+    const st = JSON.stringify(S);
+    if (st.length > 240000) { qMsg("La cotización es demasiado grande para guardarse.", "err"); return; }
+    const body = {folio, cli: S.cNom || "", obra: S.obra || "", ubic: S.ubic || "", acred: S.acred || "",
+      sub: Q && typeof Q.subtotal === "number" ? Q.subtotal : null, total: Q && typeof Q.total === "number" ? Q.total : null,
+      fecha: S.fecha || "", estado: (prev && prev.estado) || "Borrador", res: resumenApp(), upd: new Date().toISOString(), st};
+    const b = $("qSave"); b.disabled = true;
+    try { await db.collection(COL).doc(id).set(body); qMsg(prev ? `Se actualizó ${folio}.` : `Se guardó ${folio}.`, "ok"); }
+    catch (e) {
+      const c = e && e.code;
+      qMsg(c === "quota_exceeded" ? "Se llenó el espacio de cotizaciones: borra algunas antiguas." : c === "invalid_argument" ? "Esta cuenta no tiene permiso para guardar en el cotizador." : "No se pudo guardar; intenta de nuevo.", "err");
+    } finally { b.disabled = false; }
+  });
+
+  $("qNew").addEventListener("click", () => {
+    ["cNom","cRfc","cAt","cMail","cTel","cDom","obra","ubic","notas","mAlc","mAp","sep","descRed","split","falso"].forEach(k => { if (k in DEF) S[k] = DEF[k]; });
+    S.sol = null; S.cmp = JSON.parse(JSON.stringify(DEF.cmp)); S.tests = JSON.parse(JSON.stringify(DEF.tests));
+    S.folio = nextFolio(); S.fecha = iso(new Date());
+    redraw();
+    qMsg(`Nueva cotización ${S.folio}. Se conservan tus costos y datos de emisor; cliente, obra y cantidades quedan en blanco.`, "ok"); list();
+  });
+
+  const tbl = document.getElementById("qList");
+  tbl.addEventListener("click", async e => {
+    const b = e.target.closest("[data-qa]"); if (!b) return;
+    const id = b.closest("tr").dataset.q, q = QS.find(x => x.id === id); if (!q) return;
+    const a = b.dataset.qa;
+    if (a === "open") {
+      try { loadState(q.st); qMsg(`Abriste ${q.folio}. Si cambias algo, vuelve a presionar «Guardar cotización actual».`, "ok"); list(); }
+      catch (err) { qMsg("No se pudo abrir esa cotización.", "err"); }
+    } else if (a === "dup") {
+      try { loadState(q.st); S.folio = nextFolio(); S.fecha = iso(new Date()); redraw(); qMsg(`Copia de ${q.folio} con el folio ${S.folio}. Ajusta lo necesario y guárdala.`, "ok"); list(); }
+      catch (err) { qMsg("No se pudo duplicar esa cotización.", "err"); }
+    } else if (a === "del") {
+      if (armed !== id) { armed = id; clearTimeout(armTimer); armTimer = setTimeout(() => { armed = null; list(); }, 4000); list(); return; }
+      armed = null; clearTimeout(armTimer);
+      try { await db.collection(COL).doc(id).delete(); qMsg(`Se borró ${q.folio}.`, "ok"); }
+      catch (err) { qMsg("No se pudo borrar.", "err"); }
+    }
+  });
+  tbl.addEventListener("change", async e => {
+    const s = e.target.closest("[data-qe]"); if (!s || !db) return;
+    const id = s.closest("tr").dataset.q;
+    try { await db.collection(COL).doc(id).update({estado: s.value}); qMsg("Estado actualizado.", "ok"); }
+    catch (err) { qMsg("No se pudo cambiar el estado.", "err"); }
+  });
+
+  list();
+  if (!(window.claude && typeof window.claude.use === "function")) {
+    const LS = "cotizaciones-app", rd = () => { try { return JSON.parse(localStorage.getItem(LS)) || []; } catch(e){ return []; } };
+    const wr = a => { a.sort((x, y) => String(y.upd).localeCompare(String(x.upd))); localStorage.setItem(LS, JSON.stringify(a)); QS = a; list(); };
+    db = {collection: () => ({doc: id => ({
+      set: async b => wr([Object.assign({id}, b), ...rd().filter(q => q.id !== id)]),
+      update: async b => wr(rd().map(q => q.id === id ? Object.assign(q, b) : q)),
+      delete: async () => wr(rd().filter(q => q.id !== id))})})};
+    QS = rd(); list(); return;
+  }
+  window.claude.use("db").then(d => {
+    if (!d) { off("No se pudo conectar el almacenamiento de cotizaciones. Abre el cotizador en claude.ai con tu sesión iniciada."); return; }
+    db = d;
+    const timer = setTimeout(() => qMsg("Todavía no se pueden leer las cotizaciones guardadas; revisa tu conexión.", "err"), 10000);
+    db.collection(COL).orderBy("upd", "desc").limit(500).onSnapshot(snap => {
+      if (!snap.metadata.fromCache) { clearTimeout(timer); const m = $("qMsg"); if (m && /Todavía no/.test(m.textContent)) qMsg(""); }
+      QS = snap.docs.map(s => Object.assign({id: s.id}, s.data()));
+      list();
+    }, () => { clearTimeout(timer); qMsg("No se pudieron leer las cotizaciones guardadas.", "err"); });
+  }).catch(() => off("No se pudo conectar el almacenamiento de cotizaciones."));
+})();
+})();
+</script>
+
+</body></html>

@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0f5c8a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
 <title>Gastos de proyecto</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -69,6 +70,31 @@ h2{font-size:17px;margin:0 0 6px}
 .cmp{padding:8px 0;font-size:15px}
 .cmp .hd span{font-weight:400;font-size:14px}
 .pas{color:var(--bad)}
+.sec{padding:0}
+.cu{padding:0 14px 14px}
+.sec summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 14px;cursor:pointer;font-size:16px}
+.sec summary::-webkit-details-marker{display:none}
+.sec summary .ti{font-weight:600}
+.sec summary small{display:block;font-weight:400;font-size:12px;color:var(--est)}
+.sec summary b{white-space:nowrap}
+.sec summary::after{content:'›';color:var(--muted);font-size:20px;line-height:1;transition:transform .15s}
+.sec[open] summary::after{transform:rotate(90deg)}
+.sec summary b{margin-left:auto}
+.sec .chip{text-align:left;font-size:14px;padding:9px 12px}
+:root{--est:#8a5a00;--estb:#fdf1d8}
+@media (prefers-color-scheme:dark){:root{--est:#f0bd5a;--estb:#3a2e15}}
+.ex input[type=number]{background:var(--estb)}
+.okb{background:var(--estb);color:var(--est);font-size:12px;padding:7px 10px;border-radius:8px;margin-top:5px}
+.okb.gris{background:var(--chip);color:var(--ink);margin-left:6px}
+.linea .pie{margin-top:4px}.linea .pie>span{display:block}
+.linea .pie .okb.gris:first-child{margin-left:0}
+.linea .row.arr,.row.arr{align-items:flex-start}
+.row select{padding-left:8px;padding-right:4px}
+.sum{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:15px}
+.sum.f{font-weight:700;border-top:1px solid var(--line);padding-top:8px}
+.granT small{display:block;font-size:13px;font-weight:400;opacity:.9}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);margin:0 0 12px}
+.chk input{width:22px;height:22px;flex:none}
 </style>
 </head>
 <body>
@@ -140,6 +166,12 @@ h2{font-size:17px;margin:0 0 6px}
     <button class="btn2" style="width:100%" onclick="nuevoProyecto()">+ Agregar proyecto</button>
   </div>
   <div class="card">
+    <h2>Respaldo</h2>
+    <p class="muted" style="margin-top:0">Guarda tus presupuestos y cotizaciones en un archivo, o pásalos a otro celular. No incluye los tickets.</p>
+    <div class="row"><button class="btn2" onclick="respaldar()">Guardar respaldo</button><button class="btn2" onclick="$('fRes').click()">Cargar respaldo</button></div>
+    <input type="file" id="fRes" class="hidden" onchange="if(this.files[0])restaurar(this.files[0]);this.value=''">
+  </div>
+  <div class="card">
     <h2>Tipos de gasto</h2>
     <div id="catList"></div>
     <div style="height:10px"></div>
@@ -151,6 +183,7 @@ h2{font-size:17px;margin:0 0 6px}
 <nav>
   <button class="on" data-v="add" onclick="ver('add')"><span class="i">📷</span>Capturar</button>
   <button data-v="pre" onclick="preAct=null;ver('pre')"><span class="i">🧮</span>Presupuesto</button>
+  <button onclick="location.href='cotizador.html'"><span class="i">🧾</span>Cotizar</button>
   <button data-v="rep" onclick="ver('rep')"><span class="i">📤</span>Reporte</button>
   <button data-v="cfg" onclick="ver('cfg')"><span class="i">⚙️</span>Ajustes</button>
 </nav>
@@ -181,6 +214,8 @@ async function init(){
   pintarCfg(); pintarCats(); pintarProy(); await pintarHoy();
   ['rDesde','rHasta','rProy'].forEach(i=>$(i).onchange=pintarRep);
   if(!cfg.nombre){ver('cfg');toast('Primero pon tu nombre')}
+  if(location.hash==='#cotizacion'){history.replaceState(null,'',location.pathname);const r=leer('cotizador-resumen');if(r){ver('pre');nuevoPre(r)}}
+  else if(location.hash==='#presupuesto'){history.replaceState(null,'',location.pathname);ver('pre')}
 }
 
 function ver(v){['add','pre','rep','cfg'].forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='rep')pintarRep();if(v==='pre')pintarPre();window.scrollTo(0,0)}
@@ -313,35 +348,132 @@ async function hacerExcel(){
 
 /* ---------- Presupuestos ---------- */
 let pres=[], preAct=null, preCola=Promise.resolve();
+const abiertos=new Set(['viaje']);
 const num=v=>Math.max(0,parseFloat(v)||0);
 const r2=n=>Math.round((n+Number.EPSILON)*100)/100;
-async function cargarPres(){pres=(await p(tx('cfg','readonly').get('presupuestos')))||[]}
+const nid=()=>Date.now()+'-'+Math.random().toString(36).slice(2,7);
+const cant=n=>r2(n).toLocaleString('es-MX');
 function guardarPres(){preCola=preCola.then(()=>p(tx('cfg','readwrite').put(pres,'presupuestos'))).catch(()=>toast('No se pudo guardar el presupuesto'));return preCola}
 const preSel=()=>pres.find(x=>x.id===preAct);
 
+const BASES={fija:'todo el viaje',dia:'día de viaje',jor:'día de prueba',per:'persona',pdia:'persona al día',veh:'vehículo',vdia:'vehículo al día',vnoche:'vehículo por noche',pru:'prueba',km:'km recorrido'};
+const GRUPOS=[['veh','🚚 Vehículo y traslados'],['hid','💧 Hidratación y bienestar'],['gen','🔌 Generador y energía'],['equ','🧰 Equipo de prueba'],['mat','🔩 Materiales y herramienta'],['seg','🦺 Seguridad'],['mo','👷 Mano de obra'],['adm','🗂️ Administración'],['otr','📦 Otros gastos']];
+/* clave, grupo, concepto, tipo de gasto, cantidad, base, precio estimado, activo, costo de la empresa (no sale en el viaje) */
+const CATALOGO=[
+['desg','veh','Desgaste y mantenimiento del vehículo','Vehículo',1,'km',2.5,1,1],
+['pens','veh','Estacionamiento o pensión','Estacionamiento',1,'vnoche',120,1,0],
+['remo','veh','Renta de remolque','Vehículo',1,'dia',700,0,0],
+['rcam','veh','Renta de camioneta','Vehículo',1,'vdia',1800,0,0],
+['taxi','veh','Taxi, Uber o autobús','Vehículo',2,'per',250,0,0],
+['ponch','veh','Ponchaduras y aire','Vehículo',1,'fija',200,0,0],
+['agua','hid','Agua para tomar (litros)','Hidratación',4,'pdia',5,1,0],
+['suero','hid','Suero o electrolitos','Hidratación',1,'pdia',25,1,0],
+['hielo','hid','Hielo (bolsas)','Hidratación',2,'dia',35,1,0],
+['cafe','hid','Café, fruta y botanas','Hidratación',1,'pdia',40,1,0],
+['bloq','hid','Bloqueador solar','Hidratación',1,'fija',200,1,0],
+['hiel','hid','Hielera y vasos','Hidratación',1,'fija',400,0,0],
+['somb','hid','Toldo o sombra','Hidratación',1,'fija',900,0,0],
+['bano','hid','Baño portátil','Hidratación',1,'dia',350,0,0],
+['aceg','gen','Aceite para generador y compresores','Generador',1,'fija',180,1,0],
+['mgen','gen','Desgaste y servicio del generador','Generador',1,'jor',150,1,1],
+['bid','gen','Bidones para gasolina','Generador',2,'fija',250,0,0],
+['ext','gen','Extensiones y multicontacto de uso rudo','Generador',1,'fija',1200,0,0],
+['rgen','gen','Renta de generador','Generador',1,'dia',900,0,0],
+['kit','equ','Desgaste de equipo propio y calibraciones','Equipo',1,'jor',260,1,1],
+['tap','equ','Desgaste de tapones','Equipo',1,'pru',150,1,1],
+['polin','equ','Polines y vigas para apuntalar tapones','Equipo',1,'fija',1500,1,0],
+['filt','equ','Filtros separador y coalescente','Equipo',1,'fija',1200,1,0],
+['valv','equ','Válvulas, check, niples y reducciones','Equipo',1,'fija',1500,1,0],
+['rep','equ','Kit de reparación de tapones y empaques','Equipo',1,'fija',600,1,0],
+['aliv','equ','Válvula de alivio calibrada','Equipo',1,'fija',900,0,0],
+['mang','equ','Mangueras','Equipo',1,'fija',1500,0,0],
+['rcomp','equ','Renta de compresor','Equipo',1,'jor',6000,0,0],
+['rsop','equ','Renta de soplador','Equipo',1,'jor',1200,0,0],
+['rtap','equ','Compra o renta de tapones','Equipo',1,'fija','',0,0],
+['achiq','equ','Bomba de achique','Equipo',1,'jor',350,0,0],
+['pipa','equ','Pipa de agua','Equipo',1,'jor',1800,0,0],
+['cal','equ','Calibración extra de manómetros','Equipo',1,'fija','',0,0],
+['cons','mat','Consumibles por prueba (teflón, conexiones)','Material',1,'pru',60,1,0],
+['limp','mat','Jabón, trapos, cepillo y cubeta','Material',1,'fija',200,1,0],
+['pila','mat','Pilas, lámpara y cinta aislante','Material',1,'fija',250,1,0],
+['lona','mat','Lona y bolsas para lluvia','Material',1,'fija',250,1,0],
+['marc','mat','Gis, marcadores y cuerda','Material',1,'fija',150,1,0],
+['herr','mat','Herramienta faltante','Material',1,'fija',1000,0,0],
+['repo','seg','Reposición de guantes, lentes y tapones auditivos','Seguridad',1,'per',180,1,0],
+['boti','seg','Botiquín','Seguridad',1,'fija',250,1,0],
+['cono','seg','Conos, cinta y señalización','Seguridad',1,'fija',300,1,0],
+['gas','seg','Renta de detector de gases','Seguridad',1,'jor',500,1,0],
+['trip','seg','Renta de trípode, arnés y línea de vida','Seguridad',1,'jor',600,1,0],
+['epp','seg','Equipo de protección completo','Seguridad',1,'per',1500,0,0],
+['ext2','seg','Extintor (compra o recarga)','Seguridad',1,'fija',400,0,0],
+['dc3','seg','Constancias DC-3','Seguridad',1,'per',800,0,0],
+['med','seg','Examen médico para entrar a obra','Seguridad',1,'per',500,0,0],
+['segu','seg','Seguro de accidentes','Seguridad',1,'per','',0,0],
+['insp','mo','Inspector','Personal',1,'jor',1800,1,1],
+['ayud','mo','Ayudantes','Personal',2,'jor',700,1,1],
+['gab','mo','Gabinete: planeación e informe (horas)','Personal',6,'fija',450,1,1],
+['gabp','mo','Captura de registros (horas)','Personal',0.25,'pru',450,1,1],
+['extra','mo','Horas extra','Personal',1,'fija','',0,0],
+['trasl','mo','Pago por día de traslado','Personal',1,'per','',0,0],
+['dato','adm','Datos móviles y recargas','Administración',1,'fija',200,1,0],
+['papel','adm','Papelería e impresiones','Administración',1,'fija',200,1,0],
+['indi','adm','Gastos fijos de oficina','Administración',1,'jor',1417,1,1],
+['perm','adm','Permisos o acceso a la obra','Administración',1,'fija','',0,0],
+['rc','adm','Fianza o seguro de responsabilidad civil','Administración',1,'fija','',0,0],
+['paq','adm','Paquetería y envíos','Administración',1,'fija',350,0,0],
+['lava','adm','Lavandería','Administración',1,'per',150,0,0],
+['prop','adm','Propinas y varios','Administración',1,'dia',100,0,0]];
+const RES0={insp:1,ayud:2,cInsp:1800,cAyud:700,hGab:6,hGabP:.25,cHora:450,km:0,rend:10,gas:24,desg:2.5,casetas:0,alim:250,hosp:900,desgDia:260,tap:150,cons:60,comp:6000,pipa:1800,indDia:1417,impr:5,ej:null};
+const semilla=on=>CATALOGO.map(c=>({k:c[0],g:c[1],n:c[2],cat:c[3],q:c[4],b:c[5],pu:c[6],on:on?!!c[7]:false,nc:!!c[8],est:c[6]!==''}));
+function migrar(b){
+  if(b.part)return b;
+  b.part=semilla(false);
+  (b.otros||[]).forEach(o=>b.part.push({k:'',g:'otr',n:o.nombre||'',cat:o.cat||'Otro',q:o.cant,b:'fija',pu:o.pu,on:true,nc:false,est:false}));
+  delete b.otros;b.gen={horas:'',lh:''};b.est={};b.pruebas='';b.jornadas=b.dias;b.cot={folio:'',sub:''};b.hosp.forEach(h=>h.est={});
+  return b;
+}
+async function cargarPres(){
+  pres=((await p(tx('cfg','readonly').get('presupuestos')))||[]).map(migrar);
+  if(!cfg.catsV){['Generador','Hidratación','Equipo','Seguridad','Vehículo','Personal','Administración'].forEach(c=>{if(!cfg.cats.includes(c))cfg.cats.splice(cfg.cats.includes('Otro')?cfg.cats.indexOf('Otro'):cfg.cats.length,0,c)});cfg.catsV=2;await saveCfg()}
+}
+/* Cotizador: vive en cotizador.html, mismo sitio */
+const leer=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+function cotizaciones(){
+  const a=leer('cotizador-resumen'),g=(leer('cotizaciones-app')||[]).filter(q=>q.res).map(q=>q.res);
+  return a&&a.pruebas!=null?[a,...g.filter(x=>x.folio!==a.folio)]:g;
+}
+const kmVeh=b=>num(b.km)*2+num(b.kmLocal)*num(b.dias);
+function mult(b,k){const v=num(b.vehiculos),pe=num(b.personas),d=num(b.dias);return {fija:1,dia:d,jor:num(b.jornadas),per:pe,pdia:pe*d,veh:v,vdia:v*d,vnoche:v*num(b.noches),pru:num(b.pruebas),km:kmVeh(b)*v}[k]??1}
 function lineas(b){
-  const L=[],v=num(b.vehiculos),pe=num(b.personas),di=num(b.dias);
-  const add=(cat,concepto,cant,unidad,pu)=>{cant=r2(cant);pu=r2(pu);L.push({cat,concepto,cant,unidad,pu,imp:r2(cant*pu)})};
+  const L=[],v=num(b.vehiculos),pe=num(b.personas),di=num(b.dias),es=b.est||{};
+  const add=(g,cat,concepto,q,unidad,pu,o={})=>{q=r2(q);pu=r2(pu);L.push({g,cat,concepto,cant:q,unidad,pu,imp:r2(q*pu),...o})};
   const h=b.hosp[b.hospSel];
-  if(h)add('Hospedaje',(h.nombre||'Hospedaje')+` (${num(h.cuartos)} cuarto(s) x ${num(b.noches)} noche(s))`,num(h.cuartos)*num(b.noches),'cuarto-noche',num(h.tarifa));
-  const km=num(b.km)*2+num(b.kmLocal)*di, re=num(b.rend);
-  add('Gasolina',`${r2(km).toLocaleString('es-MX')} km por vehículo x ${v} vehículo(s), ${re} km/l`,re?km*v/re:0,'litro',num(b.precioL));
-  b.casetas.forEach(c=>add('Caseta',(c.nombre||'Caseta')+` (${num(c.cruces)} cruce(s) x ${v} vehículo(s))`,num(c.cruces)*v,'cruce',num(c.costo)));
-  add('Comida',`${pe} persona(s) x ${di} día(s)`,pe*di,'persona-día',num(b.comida));
-  b.otros.forEach(o=>add(o.cat||'Otro',o.nombre||o.cat||'Otro',num(o.cant),'unidad',num(o.pu)));
+  if(h)add('hosp','Hospedaje',`${h.nombre||'Hospedaje'} (${num(h.cuartos)} cuarto(s) x ${num(b.noches)} noche(s))`,num(h.cuartos)*num(b.noches),'cuarto-noche',num(h.tarifa),{est:!!(h.est&&h.est.tarifa)});
+  const km=kmVeh(b),re=num(b.rend);
+  add('gaso','Gasolina',`Gasolina: ${cant(km)} km x ${v} vehículo(s), ${re} km/l`,re?km*v/re:0,'litro',num(b.precioL),{est:!!(es.rend||es.precioL)});
+  b.casetas.forEach(c=>add('cas','Caseta',(c.nombre||'Caseta')+` (${num(c.cruces)} cruce(s) x ${v} vehículo(s))`,num(c.cruces)*v,'cruce',num(c.costo),{est:!!(c.est&&c.est.costo)}));
+  add('com','Comida',`Comidas: ${pe} persona(s) x ${di} día(s)`,pe*di,'persona-día',num(b.comida),{est:!!es.comida});
+  const gh=num(b.gen.horas),gl=num(b.gen.lh),j=num(b.jornadas);
+  add('gen','Generador',`Gasolina del generador: ${gh} h x ${j} día(s), ${gl} l/h`,gh*gl*j,'litro',num(b.precioL),{est:!!((b.gen.est||{}).horas||(b.gen.est||{}).lh||es.precioL)});
+  b.part.forEach((x,i)=>{if(!x.on)return;const m=mult(b,x.b);add(x.g,x.cat||'Otro',x.n||'Sin nombre',num(x.q)*m,BASES[x.b],num(x.pu),{est:!!x.est,nc:!!x.nc,i,m})});
   return L;
 }
 function calc(b){
-  const L=lineas(b),porCat={};L.forEach(l=>porCat[l.cat]=r2((porCat[l.cat]||0)+l.imp));
-  const sub=r2(L.reduce((s,l)=>s+l.imp,0)),imp=r2(sub*num(b.imprev)/100);
-  return {L,porCat,sub,imp,total:r2(sub+imp)};
+  const L=lineas(b),porCat={},porG={},s=f=>r2(L.filter(f).reduce((a,l)=>a+l.imp,0));
+  L.forEach(l=>{porG[l.g]=r2((porG[l.g]||0)+l.imp);if(!l.nc)porCat[l.cat]=r2((porCat[l.cat]||0)+l.imp)});
+  const sub=s(l=>!l.nc),emp=s(l=>l.nc),imp=r2(sub*num(b.imprev)/100),viaje=r2(sub+imp);
+  return {L,porCat,porG,sub,emp,imp,viaje,total:r2(viaje+emp),est:s(l=>l.est)};
 }
 function faltan(b){
-  const c=calc(b).porCat,f=[];
-  if(!c.Hospedaje&&num(b.noches)>0)f.push('hospedaje');
-  if(!c.Gasolina)f.push('gasolina');
-  if(!c.Caseta)f.push('casetas');
-  if(!c.Comida)f.push('comida');
+  const G=calc(b).porG,f=[];
+  if(num(b.noches)>0&&!G.hosp)f.push('hospedaje');
+  if(!num(b.km))f.push('kilómetros');else if(!G.gaso)f.push('gasolina');
+  if(b.casetas.some(c=>!num(c.costo)))f.push('casetas');
+  if(!num(b.personas))f.push('personas');
+  if(!num(b.dias))f.push('días');
+  if(!G.com&&num(b.personas))f.push('comida');
+  b.part.filter(x=>x.on&&!num(x.pu)).forEach(x=>f.push(x.n||'un gasto sin nombre'));
+  b.part.filter(x=>x.on&&x.b==='pru').length&&!num(b.pruebas)&&f.push('número de pruebas');
   return f;
 }
 const rango=b=>b.salida&&b.regreso?fechaTxt(b.salida)+' al '+fechaTxt(b.regreso):'Sin fechas';
@@ -352,156 +484,220 @@ function pintarPre(){
   if(b){pintarEditor(b);return}
   $('preLista').innerHTML='<div class="card"><h2>Presupuestos</h2>'+(pres.length?pres.map(x=>`<div class="item"><div class="t" onclick="abrirPre('${x.id}')"><b>${esc(x.proyecto||'Sin proyecto')}</b><span>${esc(x.destino||'Sin destino')} · ${rango(x)}</span></div><div class="m" onclick="abrirPre('${x.id}')">${money(calc(x).total)}</div><button class="del" aria-label="Borrar" onclick="borrarPre('${x.id}')">✕</button></div>`).join(''):'<p class="muted">Aún no hay presupuestos. Crea uno antes de salir a proyecto.</p>')+'<div style="height:12px"></div><button class="btn" onclick="nuevoPre()">+ Nuevo presupuesto</button></div>';
 }
-function abrirPre(id){preAct=id;pintarPre();window.scrollTo(0,0)}
-function nuevoPre(){
-  const u=pres[0]||{};
-  const b={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),proyecto:cfg.ultProy&&cfg.proyectos.includes(cfg.ultProy)?cfg.ultProy:(cfg.proyectos[0]||''),origen:u.origen||'',destino:'',salida:'',regreso:'',dias:'',noches:'',personas:'',vehiculos:1,
-    hosp:[{nombre:'Hotel',cuartos:'',tarifa:''},{nombre:'Airbnb',cuartos:1,tarifa:''}],hospSel:0,
-    km:'',kmLocal:'',rend:u.rend||'',precioL:u.precioL||'',casetas:[{nombre:'',costo:'',cruces:2}],comida:u.comida||'',otros:[],imprev:10,nota:''};
+function abrirPre(id){preAct=id;abiertos.clear();abiertos.add('viaje');pintarPre();window.scrollTo(0,0)}
+function nuevoPre(res){
+  const u=pres[0]||{},hay=!!(res||cotizaciones()[0]);
+  const b={id:nid(),proyecto:cfg.ultProy&&cfg.proyectos.includes(cfg.ultProy)?cfg.ultProy:(cfg.proyectos[0]||''),origen:u.origen||'',destino:'',salida:'',regreso:'',dias:'',noches:'',personas:'',vehiculos:1,pruebas:'',jornadas:'',
+    hosp:[{nombre:'Hotel',cuartos:'',tarifa:'',est:{}},{nombre:'Airbnb',cuartos:1,tarifa:'',est:{}}],hospSel:0,
+    km:'',kmLocal:'',rend:'',precioL:'',casetas:[{nombre:'',costo:'',cruces:2,est:{}}],comida:'',gen:{horas:7,lh:2.5,est:{horas:1,lh:1}},part:semilla(true),est:{},imprev:10,nota:'',cot:{folio:'',sub:''}};
+  aplicarCostos(b,res||cotizaciones()[0]||RES0);
+  if(res)aplicarObra(b,res);
   pres.unshift(b);guardarPres();abrirPre(b.id);
 }
-function duplicarPre(){const b=JSON.parse(JSON.stringify(preSel()));b.id=Date.now()+'-'+Math.random().toString(36).slice(2,7);b.salida=b.regreso='';pres.unshift(b);guardarPres();abrirPre(b.id);toast('Copia creada: pon las fechas nuevas')}
+/* Solo llena lo vacío o lo estimado: nunca pisa un precio que ya confirmaste */
+function aplicarCostos(b,r){
+  const ej=k=>!r.ej||!!r.ej[k];
+  const c=(o,k,val,ks)=>{o.est=o.est||{};if(!(val>0)||(o[k]!==''&&o[k]!=null&&!o.est[k]))return;o[k]=r2(val);if(ej(ks))o.est[k]=1;else delete o.est[k]};
+  c(b,'rend',r.rend,'rend');c(b,'precioL',r.gas,'gas');c(b,'comida',r.alim,'alim');c(b.hosp[0]||{},'tarifa',r.hosp,'hosp');
+  if(b.casetas.length===1&&!b.casetas[0].nombre&&r.casetas>0&&!num(b.casetas[0].costo)){b.casetas[0]={nombre:'Casetas (viaje redondo)',costo:r.casetas,cruces:1,est:ej('casetas')?{costo:1}:{}}}
+  const q=(k,pu,ks,ca)=>{const x=b.part.find(y=>y.k===k);if(!x||!x.est)return;if(ca!=null)x.q=ca;x.pu=r2(pu);x.est=ej(ks)};
+  q('desg',r.desg,'desg');q('kit',r.desgDia,'kit');q('tap',r.tap,'tap');q('cons',r.cons,'cons');q('rcomp',r.comp,'comp');q('pipa',r.pipa,'pipa');q('indi',r.indDia,'fijos');
+  q('insp',r.cInsp,'cInsp',r.insp);q('ayud',r.cAyud,'cAyud',r.ayud);q('gab',r.cHora,'cHora',r.hGab);q('gabp',r.cHora,'cHora',r.hGabP);
+}
+function aplicarObra(b,r){
+  b.cot={folio:r.folio||'',sub:r.sub||''};b.pruebas=r.pruebas||'';b.jornadas=r.jornadas||'';
+  if(!b.destino)b.destino=r.ubic||'';
+  if(!num(b.personas))b.personas=(r.insp||0)+(r.ayud||0)||'';
+  if(!num(b.km)&&r.km&&!(r.ej&&r.ej.km))b.km=r.km;
+  if(!num(b.dias)){b.dias=r.jornadas||'';b.noches=r.estancia?Math.max(0,(r.jornadas||0)-1):0}
+}
+function elegirCot(v){
+  const b=preSel();if(v==='')b.cot={folio:'',sub:''};
+  else{const r=cotizaciones()[+v];aplicarCostos(b,r);aplicarObra(b,r);toast('Datos de '+(r.folio||'la cotización')+' cargados')}
+  guardarPres();pintarPre();
+}
+function duplicarPre(){const b=JSON.parse(JSON.stringify(preSel()));b.id=nid();b.salida=b.regreso='';pres.unshift(b);guardarPres();abrirPre(b.id);toast('Copia creada: pon las fechas nuevas')}
 function borrarPre(id){if(!confirm('¿Borrar este presupuesto?'))return;pres=pres.filter(x=>x.id!==id);if(preAct===id)preAct=null;guardarPres();pintarPre()}
 async function preNuevoProy(){const n=(prompt('Nombre del proyecto:')||'').trim();if(!n)return;if(!cfg.proyectos.includes(n))cfg.proyectos.push(n);await saveCfg();pintarProy();pintarCfg();preSel().proyecto=n;guardarPres();pintarPre()}
 
-function campo(et,ruta,val,o={}){return `<div><label>${et}</label><input data-r="${ruta}" value="${esc(val??'')}" ${o.txt?'':o.fecha?'type="date"':'type="number" inputmode="decimal" min="0" step="any"'} placeholder="${esc(o.ph||'')}"></div>`}
+function campo(et,ruta,val,o={}){return `<div class="${o.est?'ex':''}"><label>${et}</label><input data-r="${ruta}" aria-label="${esc(et)}" value="${esc(val??'')}" ${o.txt?'':o.fecha?'type="date"':'type="number" inputmode="decimal" min="0" step="any"'} placeholder="${esc(o.ph||'')}">${o.est?`<button class="okb" onclick="confirmar('${ruta}')">Estimado · confirmar</button>`:''}</div>`}
+const padre=ruta=>{const k=ruta.split('.');let o=preSel();for(const x of k.slice(0,-1))o=o[x];return [o,k[k.length-1]]};
+function sinEst(o,k){if(o.est===true){if(k==='pu')o.est=false}else if(o.est)delete o.est[k]}
+function confirmar(ruta){const [o,k]=padre(ruta);if(o.est===true)o.est=false;else if(o.est)delete o.est[k];guardarPres();pintarPre()}
+function partida(x,i){
+  return `<div class="linea ${x.est?'ex':''}"><div class="row">${campo('Concepto',`part.${i}.n`,x.n,{txt:1})}<button class="del" aria-label="No aplica" title="No aplica" onclick="apagar(${i})">✕</button></div>
+  <div class="row"><div style="flex:.7"><label>Cantidad</label><input data-r="part.${i}.q" aria-label="Cantidad" type="number" inputmode="decimal" min="0" step="any" value="${esc(x.q)}"></div>
+  <div><label>Por</label><select data-r="part.${i}.b" aria-label="Por">${Object.entries(BASES).map(([k,t])=>`<option value="${k}" ${k===x.b?'selected':''}>${t}</option>`).join('')}</select></div>
+  <div style="flex:.8"><label>Precio ($)</label><input data-r="part.${i}.pu" aria-label="Precio" type="number" inputmode="decimal" min="0" step="any" value="${esc(x.pu)}"></div></div>
+  <div class="pie"><span class="muted" data-p="${i}"></span><span>${x.est?`<button class="okb" onclick="confirmar('part.${i}.pu')">Estimado · confirmar</button>`:''}<button class="okb gris" onclick="cambiaPago(${i})">${x.nc?'🏢 Lo absorbe la empresa':'💵 Se paga en el viaje'}</button></span></div></div>`;
+}
 function pintarEditor(b){
-  const proys=[...new Set([...cfg.proyectos,b.proyecto].filter(Boolean))];
-  const T=(t,k)=>`<div class="hd"><h2>${t}</h2><span data-t="${k}"></span></div>`;
+  const proys=[...new Set([...cfg.proyectos,b.proyecto].filter(Boolean))],cs=cotizaciones(),e=b.est||{},ge=b.gen.est||{};
+  const S=(id,t,cuerpo,g)=>`<details class="card sec" data-s="${id}" ${abiertos.has(id)?'open':''}><summary><span class="ti">${t}<small data-b="${id}"></small></span>${g===0?'':`<b data-t="${id}"></b>`}</summary><div class="cu">${cuerpo}</div></details>`;
+  const grupo=g=>{
+    const on=b.part.map((x,i)=>[x,i]).filter(([x])=>x.g===g&&x.on),off=b.part.map((x,i)=>[x,i]).filter(([x])=>x.g===g&&!x.on);
+    return on.map(([x,i])=>partida(x,i)).join('')+`<label style="margin-top:14px">¿También vas a gastar en…?</label><div class="chips">${off.map(([x,i])=>`<button class="chip add" onclick="prender(${i})">+ ${esc(x.n)}</button>`).join('')}<button class="chip add" onclick="agregarPart('${g}')">+ Otro</button></div>`;
+  };
+  const extra={gen:`<div class="row">${campo('Horas al día','gen.horas',b.gen.horas,{est:ge.horas})}${campo('Litros por hora','gen.lh',b.gen.lh,{est:ge.lh})}</div><div class="muted" id="genTxt" style="margin-top:6px"></div>`};
   $('preEdit').innerHTML=`
   <button class="btn2" style="margin-bottom:12px" onclick="preAct=null;pintarPre()">‹ Presupuestos</button>
-  <div class="card"><h2>Viaje</h2>
+  ${S('viaje','📍 Viaje y trabajo',`
     <label>Proyecto</label>
     <div class="row"><select data-r="proyecto">${proys.length?proys.map(x=>`<option ${x===b.proyecto?'selected':''}>${esc(x)}</option>`).join(''):'<option value="">— Agrega un proyecto —</option>'}</select><button class="btn2" style="flex:0 0 auto" onclick="preNuevoProy()">+ Nuevo</button></div>
+    <label>Traer datos de una cotización</label>
+    <select id="selCot" onchange="elegirCot(this.value)"><option value="">${b.cot.folio?'Quitar '+esc(b.cot.folio):cs.length?'Elegir cotización…':'Aún no hay: ábrelas en Cotizar'}</option>${cs.map((r,i)=>`<option value="${i}" ${r.folio===b.cot.folio?'selected':''}>${esc([r.folio,r.cli||r.obra].filter(Boolean).join(' · ').slice(0,60))}</option>`).join('')}</select>
     <div class="row">${campo('Sale de','origen',b.origen,{txt:1})}${campo('Destino','destino',b.destino,{txt:1})}</div>
     <div class="row">${campo('Salida','salida',b.salida,{fecha:1})}${campo('Regreso','regreso',b.regreso,{fecha:1})}</div>
-    <div class="row">${campo('Días','dias',b.dias)}${campo('Noches','noches',b.noches)}</div>
-    <div class="row">${campo('Personas','personas',b.personas)}${campo('Vehículos','vehiculos',b.vehiculos)}</div>
-  </div>
-  <div class="card">${T('🏨 Hospedaje','Hospedaje')}
-    <p class="muted" style="margin:0">Captura varias opciones y marca la que entra al total.</p>
+    <div class="row">${campo('Días de viaje','dias',b.dias)}${campo('Noches','noches',b.noches)}</div>
+    <div class="row">${campo('Días de prueba','jornadas',b.jornadas)}${campo('Pruebas','pruebas',b.pruebas)}</div>
+    <div class="row">${campo('Personas','personas',b.personas)}${campo('Vehículos','vehiculos',b.vehiculos)}</div>`,0)}
+  ${S('hosp','🏨 Hospedaje',`<p class="muted" style="margin:6px 0 0">Captura varias opciones y marca la que entra al total.</p>
     ${b.hosp.map((h,i)=>`<div class="linea">
       <div class="row">${campo('Opción '+(i+1),`hosp.${i}.nombre`,h.nombre,{txt:1})}<button class="pick ${i===b.hospSel?'on':''}" onclick="elegirHosp(${i})">${i===b.hospSel?'✓ Elegida':'Elegir'}</button><button class="del" aria-label="Quitar" onclick="quitar('hosp',${i})">✕</button></div>
-      <div class="row">${campo('Cuartos / unidades',`hosp.${i}.cuartos`,h.cuartos)}${campo('Por noche, con imp. ($)',`hosp.${i}.tarifa`,h.tarifa)}</div>
+      <div class="row arr">${campo('Cuartos / unidades',`hosp.${i}.cuartos`,h.cuartos)}${campo('Por noche, con imp. ($)',`hosp.${i}.tarifa`,h.tarifa,{est:h.est&&h.est.tarifa})}</div>
       <div class="muted" data-h="${i}" style="margin-top:6px"></div></div>`).join('')}
-    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('hosp')">+ Otra opción</button>
-  </div>
-  <div class="card">${T('⛽ Gasolina','Gasolina')}
-    <div class="row">${campo('Km de ida (solo ida)','km',b.km)}${campo('Km locales por día','kmLocal',b.kmLocal,{ph:'0'})}</div>
-    <div class="row">${campo('Rendimiento (km/l)','rend',b.rend)}${campo('Precio por litro ($)','precioL',b.precioL)}</div>
-    <div class="muted" id="gasTxt" style="margin-top:6px"></div>
-  </div>
-  <div class="card">${T('🛣️ Casetas','Caseta')}
-    <p class="muted" style="margin:0">2 cruces = ida y vuelta. Se multiplica por los vehículos.</p>
+    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('hosp')">+ Otra opción</button>`)}
+  ${S('gaso','⛽ Gasolina de vehículos',`<div class="row">${campo('Km de ida (solo ida)','km',b.km)}${campo('Km locales por día','kmLocal',b.kmLocal,{ph:'0'})}</div>
+    <div class="row arr">${campo('Rendimiento (km/l)','rend',b.rend,{est:e.rend})}${campo('Precio por litro ($)','precioL',b.precioL,{est:e.precioL})}</div>
+    <div class="muted" id="gasTxt" style="margin-top:6px"></div>`)}
+  ${S('cas','🛣️ Casetas',`<p class="muted" style="margin:6px 0 0">2 cruces = ida y vuelta. Se multiplica por los vehículos. Si no hay casetas, quítalas con ✕.</p>
     ${b.casetas.map((c,i)=>`<div class="linea"><div class="row">${campo('Caseta',`casetas.${i}.nombre`,c.nombre,{txt:1})}<button class="del" aria-label="Quitar" onclick="quitar('casetas',${i})">✕</button></div>
-      <div class="row">${campo('Costo por cruce ($)',`casetas.${i}.costo`,c.costo)}${campo('Cruces',`casetas.${i}.cruces`,c.cruces)}</div></div>`).join('')}
-    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('casetas')">+ Caseta</button>
-  </div>
-  <div class="card">${T('🍽️ Comida','Comida')}
-    ${campo('Por persona al día ($)','comida',b.comida)}
-  </div>
-  <div class="card"><div class="hd"><h2>📦 Otros gastos</h2><span id="otrosT"></span></div>
-    <p class="muted" style="margin:0">Renta de equipo, material, estacionamiento, etc.</p>
-    ${b.otros.map((o,i)=>`<div class="linea"><div class="row">${campo('Concepto',`otros.${i}.nombre`,o.nombre,{txt:1})}<button class="del" aria-label="Quitar" onclick="quitar('otros',${i})">✕</button></div>
-      <label>Tipo</label><select data-r="otros.${i}.cat">${[...new Set([...cfg.cats,o.cat])].map(c=>`<option ${c===o.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
-      <div class="row">${campo('Cantidad',`otros.${i}.cant`,o.cant)}${campo('Precio unitario ($)',`otros.${i}.pu`,o.pu)}</div></div>`).join('')}
-    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('otros')">+ Agregar gasto</button>
-  </div>
+      <div class="row arr">${campo('Costo por cruce ($)',`casetas.${i}.costo`,c.costo,{est:c.est&&c.est.costo})}${campo('Cruces',`casetas.${i}.cruces`,c.cruces)}</div></div>`).join('')}
+    <div style="height:12px"></div><button class="btn2" style="width:100%" onclick="agregar('casetas')">+ Caseta</button>`)}
+  ${S('com','🍽️ Comida',campo('Por persona al día ($)','comida',b.comida,{est:e.comida}))}
+  ${GRUPOS.map(([g,t])=>S(g,t,(extra[g]||'')+grupo(g))).join('')}
   <div class="card"><h2>Cierre</h2>
-    ${campo('Imprevistos (%)','imprev',b.imprev)}${campo('Notas (salen en el PDF)','nota',b.nota,{txt:1})}
-    <div class="tot" style="font-size:15px;font-weight:400"><span>Subtotal</span><span id="preSub"></span></div>
-    <div class="tot" style="font-size:15px;font-weight:400"><span>Imprevistos</span><span id="preImp"></span></div>
-    <div class="muted" id="preFalta" style="margin-top:8px"></div>
+    <div class="row">${campo('Imprevistos (%)','imprev',b.imprev)}${campo('Cotizado sin IVA ($)','cot.sub',b.cot.sub)}</div>
+    ${campo('Notas (salen en el PDF)','nota',b.nota,{txt:1})}
+    <div class="sum"><span>Gastos del viaje</span><span id="sSub"></span></div>
+    <div class="sum"><span>Imprevistos</span><span id="sImp"></span></div>
+    <div class="sum f"><span>💵 Dinero para el viaje</span><span id="sVia"></span></div>
+    <div class="sum"><span>🏢 Lo absorbe la empresa</span><span id="sEmp"></span></div>
+    <div class="sum f"><span>Costo total</span><span id="sTot"></span></div>
+    <div id="sGan"></div>
+    <div class="muted" id="preFalta" style="margin-top:10px"></div>
   </div>
-  <div class="granT"><span>Total</span><span id="preTot"></span></div>
+  <div class="granT"><span>Costo total<small id="gVia"></small></span><span id="preTot"></span></div>
   <div class="card">
+    <label class="chk"><input type="checkbox" data-r="soloViaje" ${b.soloViaje?'checked':''}> Enviar solo el dinero para el viaje, sin sueldos, desgaste ni oficina</label>
     <div class="row"><button class="btn" onclick="prePDF()">📄 PDF</button><button class="btn" onclick="preExcel()">📊 Excel</button></div>
     <div style="height:8px"></div><button class="btn2" style="width:100%" onclick="duplicarPre()">Duplicar para otro viaje</button>
   </div>
   <div class="card" id="preCmp"></div>`;
+  document.querySelectorAll('#preEdit details').forEach(d=>d.addEventListener('toggle',()=>d.open?abiertos.add(d.dataset.s):abiertos.delete(d.dataset.s)));
   totales();
 }
 $('preEdit').addEventListener('input',e=>{
-  const ruta=e.target.dataset.r;if(!ruta)return;const b=preSel();
-  const k=ruta.split('.');let o=b;for(const x of k.slice(0,-1))o=o[x];o[k[k.length-1]]=e.target.value;
+  const ruta=e.target.dataset.r;if(!ruta)return;const b=preSel(),[o,k]=padre(ruta);
+  o[k]=e.target.type==='checkbox'?e.target.checked:e.target.value;
+  sinEst(o,k);
+  const caja=e.target.closest('.ex');if(caja&&!(o.est===true)){caja.classList.remove('ex');const bt=caja.querySelector('.okb:not(.gris)');if(bt)bt.remove()}
+  const pon=(r,v)=>{const [oo,kk]=padre(r);oo[kk]=v;document.querySelector(`[data-r="${r}"]`).value=v};
   if((ruta==='salida'||ruta==='regreso')&&b.salida&&b.regreso){
     const n=Math.round((Date.parse(b.regreso)-Date.parse(b.salida))/864e5);
-    if(n>=0){b.noches=n;b.dias=n+1;document.querySelector('[data-r=noches]').value=n;document.querySelector('[data-r=dias]').value=n+1}
+    if(n>=0){pon('noches',n);pon('dias',n+1);if(!num(b.jornadas))pon('jornadas',n+1)}
     else toast('El regreso es antes de la salida');
   }
   guardarPres();totales();
 });
 function elegirHosp(i){preSel().hospSel=i;guardarPres();pintarPre()}
-function agregar(k){const b=preSel();b[k].push(k==='hosp'?{nombre:'',cuartos:1,tarifa:''}:k==='casetas'?{nombre:'',costo:'',cruces:2}:{nombre:'',cat:cfg.cats.includes('Material')?'Material':cfg.cats[0],cant:1,pu:''});guardarPres();pintarPre()}
+function agregar(k){preSel()[k].push(k==='hosp'?{nombre:'',cuartos:1,tarifa:'',est:{}}:{nombre:'',costo:'',cruces:2,est:{}});guardarPres();pintarPre()}
 function quitar(k,i){const b=preSel();b[k].splice(i,1);if(k==='hosp'){if(i<b.hospSel)b.hospSel--;b.hospSel=Math.max(0,Math.min(b.hospSel,b.hosp.length-1))}guardarPres();pintarPre()}
+function apagar(i){const b=preSel();if(b.part[i].k)b.part[i].on=false;else b.part.splice(i,1);guardarPres();pintarPre()}
+function prender(i){preSel().part[i].on=true;guardarPres();pintarPre()}
+function agregarPart(g){const c={veh:'Vehículo',hid:'Hidratación',gen:'Generador',equ:'Equipo',mat:'Material',seg:'Seguridad',mo:'Personal',adm:'Administración',otr:'Otro'}[g];preSel().part.push({k:'',g,n:'',cat:c,q:1,b:'fija',pu:'',on:true,nc:false,est:false});guardarPres();pintarPre()}
+function cambiaPago(i){const x=preSel().part[i];x.nc=!x.nc;guardarPres();pintarPre()}
 function totales(){
-  const b=preSel();if(!b)return;const c=calc(b);
-  const fijo=k=>r2(c.L.slice(0,c.L.length-b.otros.length).filter(l=>l.cat===k).reduce((s,l)=>s+l.imp,0));
-  document.querySelectorAll('#preEdit [data-t]').forEach(e=>e.textContent=money(fijo(e.dataset.t)));
-  $('otrosT').textContent=money(b.otros.length?c.L.slice(-b.otros.length).reduce((s,l)=>s+l.imp,0):0);
+  const b=preSel();if(!b)return;const c=calc(b),t=(i,v)=>$(i).textContent=v;
+  document.querySelectorAll('#preEdit [data-t]').forEach(e=>e.textContent=money(c.porG[e.dataset.t]));
+  document.querySelectorAll('#preEdit [data-b]').forEach(e=>{const n=c.L.filter(l=>l.g===e.dataset.b&&l.est&&l.imp>0).length;e.textContent=n?`${n} por confirmar`:''});
+  c.L.forEach(l=>{if(l.i==null)return;const e=document.querySelector(`[data-p="${l.i}"]`);if(e)e.textContent=`${cant(l.cant)} × ${money(l.pu)} = ${money(l.imp)}`});
   b.hosp.forEach((h,i)=>document.querySelector(`[data-h="${i}"]`).textContent=`${num(h.cuartos)} × ${num(b.noches)} noche(s) = ${money(num(h.cuartos)*num(b.noches)*num(h.tarifa))}`);
-  const g=c.L.find(l=>l.cat==='Gasolina');$('gasTxt').textContent=`Ida y vuelta más km locales: ${g.cant.toLocaleString('es-MX')} litros en total`;
-  $('preSub').textContent=money(c.sub);$('preImp').textContent=money(c.imp);$('preTot').textContent=money(c.total);
-  const f=faltan(b);$('preFalta').textContent=f.length?'Sin capturar: '+f.join(', ')+'.':'';
+  t('gasTxt',`Ida y vuelta más km locales: ${cant(c.L.find(l=>l.g==='gaso').cant)} litros en total`);
+  t('genTxt',`${cant(c.L.find(l=>l.g==='gen').cant)} litros en ${num(b.jornadas)} día(s) de prueba, a ${money(num(b.precioL))} por litro`);
+  t('sSub',money(c.sub));t('sImp',money(c.imp));t('sVia',money(c.viaje));t('sEmp',money(c.emp));t('sTot',money(c.total));t('preTot',money(c.total));t('gVia',money(c.viaje)+' para el viaje');
+  const co=num(b.cot.sub),ga=r2(co-c.total);
+  $('sGan').innerHTML=co?`<div class="sum f ${ga<0?'pas':''}"><span>${ga<0?'Pérdida':'Ganancia'} contra lo cotizado</span><span>${money(Math.abs(ga))} (${Math.round(Math.abs(ga)/co*100)}%)</span></div>`:'';
+  const f=faltan(b);t('preFalta',[f.length?'Sin capturar: '+f.join(', ')+'.':'',c.est?`${money(c.est)} del costo son precios estimados por confirmar.`:''].filter(Boolean).join(' '));
   comparar(b);
 }
 async function comparar(b){
   const g=(await todos()).filter(x=>x.proyecto===b.proyecto);
   if(preAct!==b.id||!$('preCmp'))return;
   const ps=pres.filter(x=>x.proyecto===b.proyecto),P={};let tp=0;
-  ps.forEach(x=>{const c=calc(x);tp+=c.total;Object.entries(c.porCat).forEach(([k,v])=>P[k]=(P[k]||0)+v)});
+  ps.forEach(x=>{const c=calc(x);tp+=c.viaje;Object.entries(c.porCat).forEach(([k,v])=>P[k]=(P[k]||0)+v)});
   const G=resumen(g),tg=g.reduce((s,x)=>s+x.monto,0);
   const fila=(k,ga,pr,neg)=>`<div class="cmp"><div class="hd">${neg?`<b>${k}</b>`:`<div>${esc(k)}</div>`}<span class="${ga>pr+.004?'pas':''}">${money(ga)} de ${money(pr)}</span></div><div class="barra ${ga>pr+.004?'pas':''}"><i style="width:${pr?Math.min(100,ga/pr*100):ga?100:0}%"></i></div></div>`;
   const ks=[...new Set([...Object.keys(P),...Object.keys(G)])].filter(k=>P[k]||G[k]),dif=r2(tp-tg);
-  $('preCmp').innerHTML='<h2>Gastado contra presupuesto</h2>'+(g.length?ks.map(k=>fila(k,G[k]||0,P[k]||0)).join('')+fila('Total',tg,tp,true)+`<div class="tot"><span>${dif<0?'Te pasaste por':'Te queda'}</span><span class="${dif<0?'pas':''}">${money(Math.abs(dif))}</span></div>`:'<p class="muted">Cuando captures gastos de este proyecto, aquí verás cuánto llevas.</p>')+`<p class="muted">${ps.length>1?`Suma los ${ps.length} presupuestos de este proyecto. `:''}Solo cuenta gastos guardados en este celular. El total incluye imprevistos.</p>`;
+  $('preCmp').innerHTML='<h2>Gastado contra presupuesto</h2>'+(g.length?ks.map(k=>fila(k,G[k]||0,P[k]||0)).join('')+fila('Total',tg,tp,true)+`<div class="tot"><span>${dif<0?'Te pasaste por':'Te queda'}</span><span class="${dif<0?'pas':''}">${money(Math.abs(dif))}</span></div>`:'<p class="muted">Cuando captures gastos de este proyecto, aquí verás cuánto llevas.</p>')+`<p class="muted">${ps.length>1?`Suma los ${ps.length} presupuestos de este proyecto. `:''}Compara contra el dinero para el viaje, con imprevistos. Solo cuenta gastos guardados en este celular.</p>`;
 }
 const preArchivo=(b,ext)=>`Presupuesto_${[b.proyecto,b.salida].filter(Boolean).join('_').replace(/[^A-Za-z0-9áéíóúñÁÉÍÓÚÑ_-]+/g,'-')||'proyecto'}.${ext}`;
 function preListo(b){const f=faltan(b);if(!calc(b).total){toast('Primero captura los costos');return false}return !f.length||confirm('Falta capturar: '+f.join(', ')+'. ¿Generar así?')}
+const SECC=[['hosp','Hospedaje'],['gaso','Gasolina de vehículos'],['cas','Casetas'],['com','Comida'],...GRUPOS.map(([k,t])=>[k,t.replace(/^\S+\s/,'')])];
+const paraEnviar=b=>calc(b).L.filter(l=>l.imp>0&&!(b.soloViaje&&l.nc));
 
 async function prePDF(){
-  const b=preSel();if(!preListo(b))return;const c=calc(b);
+  const b=preSel();if(!preListo(b))return;const c=calc(b),L=paraEnviar(b),hayE=L.some(l=>l.est),solo=!!b.soloViaje;
   const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'letter'}),W=215.9,H=279.4,M=14;let y=36;
-  const salto=n=>{if(y+n>H-16){doc.addPage();y=20}};
   const F=(neg,t)=>{doc.setFont('helvetica',neg?'bold':'normal');doc.setFontSize(t)};
+  const salto=n=>{if(y+n>H-16){doc.addPage();y=20}};
   doc.setFillColor(15,92,138);doc.rect(0,0,W,26,'F');doc.setTextColor(255);F(true,17);doc.text('Presupuesto de proyecto',M,13);
   F(false,10);doc.text('Uso interno. Importes en pesos mexicanos.',M,20);doc.setTextColor(20);
-  const kv=(k,v)=>{F(true,11);doc.text(k,M,y);F(false,11);const t=doc.splitTextToSize(v,W-2*M-32);doc.text(t,M+32,y);y+=6*t.length};
-  kv('Proyecto:',b.proyecto||'Sin proyecto');kv('Ruta:',[b.origen,b.destino].filter(Boolean).join(' a ')||'Sin capturar');kv('Fechas:',`${rango(b)} (${num(b.dias)} días, ${num(b.noches)} noches)`);
-  kv('Equipo:',`${num(b.personas)} persona(s), ${num(b.vehiculos)} vehículo(s)`);kv('Elaboró:',`${cfg.nombre||'Sin nombre'}, ${fechaTxt(hoy())}`);y+=4;
-  const X={cat:M+1,con:M+27,cant:M+121,pu:M+154,imp:W-M-1};
-  const enc=()=>{doc.setFillColor(232,240,246);doc.rect(M,y-5,W-2*M,7.5,'F');F(true,9);doc.text('Tipo',X.cat,y);doc.text('Concepto',X.con,y);doc.text('Cantidad',X.cant,y,{align:'right'});doc.text('P. unitario',X.pu,y,{align:'right'});doc.text('Importe',X.imp,y,{align:'right'});y+=7.5};
+  const kv=(k,v)=>{F(true,10);doc.text(k,M,y);F(false,10);const t=doc.splitTextToSize(v,W-2*M-32);doc.text(t,M+32,y);y+=5.4*t.length};
+  kv('Proyecto:',b.proyecto||'Sin proyecto');if(b.cot.folio)kv('Cotización:',b.cot.folio);kv('Ruta:',[b.origen,b.destino].filter(Boolean).join(' a ')||'Sin capturar');kv('Fechas:',`${rango(b)} (${num(b.dias)} días, ${num(b.noches)} noches)`);
+  kv('Trabajo:',`${num(b.pruebas)} prueba(s) en ${num(b.jornadas)} día(s) de prueba, ${num(b.personas)} persona(s), ${num(b.vehiculos)} vehículo(s)`);kv('Elaboró:',`${cfg.nombre||'Sin nombre'}, ${fechaTxt(hoy())}`);y+=4;
+  const X={con:M+1,cant:M+112,uni:M+114,pu:M+162,imp:W-M-1};
+  const enc=()=>{doc.setFillColor(15,92,138);doc.rect(M,y-5,W-2*M,7.5,'F');doc.setTextColor(255);F(true,9);doc.text('Concepto',X.con,y);doc.text('Cantidad',X.cant,y,{align:'right'});doc.text('P. unitario',X.pu,y,{align:'right'});doc.text('Importe',X.imp,y,{align:'right'});doc.setTextColor(20);y+=8};
   enc();
-  c.L.filter(l=>l.imp>0).forEach(l=>{
-    F(false,9);const t=doc.splitTextToSize(l.concepto,72),k=doc.splitTextToSize(l.cat,24),n=Math.max(t.length,k.length);
-    if(y+4*n>H-16){doc.addPage();y=20;enc();F(false,9)}
-    doc.text(k,X.cat,y);doc.text(t,X.con,y);doc.text(l.cant.toLocaleString('es-MX'),X.cant,y,{align:'right'});doc.text(money(l.pu),X.pu,y,{align:'right'});doc.text(money(l.imp),X.imp,y,{align:'right'});
-    y+=4*n+1;doc.setDrawColor(221,227,232);doc.line(M,y-2,W-M,y-2);y+=3;
+  SECC.forEach(([g,t])=>{
+    const l=L.filter(x=>x.g===g);if(!l.length)return;
+    if(y+14>H-16){doc.addPage();y=20;enc()}
+    doc.setFillColor(232,240,246);doc.rect(M,y-4.4,W-2*M,6.4,'F');F(true,9);doc.text(t,X.con,y);doc.text(money(l.reduce((s,x)=>s+x.imp,0)),X.imp,y,{align:'right'});y+=6.6;
+    l.forEach(x=>{F(false,9);const tx=doc.splitTextToSize(x.concepto+(x.est?' *':''),92);if(y+4*tx.length>H-16){doc.addPage();y=20;enc();F(false,9)}
+      doc.text(tx,X.con+2,y);doc.text(cant(x.cant),X.cant,y,{align:'right'});doc.text(money(x.pu),X.pu,y,{align:'right'});doc.text(money(x.imp),X.imp,y,{align:'right'});y+=4*tx.length+1.2});
+    y+=2;
   });
-  salto(30);y+=3;
-  const tt=(k,v,neg,t)=>{F(neg,t);doc.text(k,X.pu,y,{align:'right'});doc.text(money(v),X.imp,y,{align:'right'});y+=7};
-  tt('Subtotal',c.sub,false,10);tt(`Imprevistos (${num(b.imprev)}%)`,c.imp,false,10);tt('TOTAL',c.total,true,13);
-  if(num(b.personas)&&num(b.dias))tt('Por persona al día',c.total/num(b.personas)/num(b.dias),false,9);
-  const alt=b.hosp.filter((h,i)=>i!==b.hospSel&&num(h.tarifa)&&num(h.cuartos));
+  salto(44);y+=3;doc.setDrawColor(120);doc.line(M+90,y-4,W-M,y-4);
+  const tt=(k,v,neg,t)=>{F(neg,t);doc.text(k,X.pu,y,{align:'right'});doc.text(money(v),X.imp,y,{align:'right'});y+=6.4};
+  tt('Gastos del viaje',c.sub,false,10);tt(`Imprevistos (${num(b.imprev)}%)`,c.imp,false,10);tt('DINERO PARA EL VIAJE',c.viaje,true,solo?13:11);
+  if(!solo){tt('Lo absorbe la empresa',c.emp,false,10);tt('COSTO TOTAL',c.total,true,13)}
+  const alt=b.hosp.filter((h,i)=>i!==b.hospSel&&num(h.tarifa)&&num(h.cuartos)&&num(b.noches));
   if(alt.length){salto(8+6*alt.length);y+=2;F(true,10);doc.text('Otras opciones de hospedaje (no incluidas)',M,y);y+=6;F(false,9);alt.forEach(h=>{doc.text(`${h.nombre||'Opción'}: ${num(h.cuartos)} x ${num(b.noches)} noches x ${money(num(h.tarifa))}`.slice(0,95),M,y);doc.text(money(num(h.cuartos)*num(b.noches)*num(h.tarifa)),X.imp,y,{align:'right'});y+=6})}
-  const f=faltan(b),nt=[f.length?'Sin capturar: '+f.join(', ')+'.':'',b.nota].filter(Boolean);
+  const f=faltan(b),nt=[hayE?`* Precio estimado, por confirmar. Suman ${money(L.filter(l=>l.est).reduce((s,l)=>s+l.imp,0))}.`:'',f.length?'Sin capturar: '+f.join(', ')+'.':'',b.nota].filter(Boolean);
   if(nt.length){F(false,9);const t=nt.flatMap(x=>doc.splitTextToSize(x,W-2*M));salto(10+4.5*t.length);y+=2;F(true,10);doc.text('Notas',M,y);y+=5.5;F(false,9);doc.text(t,M,y)}
-  await compartir(doc.output('blob'),preArchivo(b,'pdf'),'application/pdf',`Presupuesto ${b.proyecto}: ${money(c.total)}`);
+  await compartir(doc.output('blob'),preArchivo(b,'pdf'),'application/pdf',`Presupuesto ${b.proyecto}: ${money(solo?c.viaje:c.total)}`);
 }
 async function preExcel(){
-  const b=preSel();if(!preListo(b))return;const c=calc(b),L=c.L.filter(l=>l.imp>0);
-  const A=[['Presupuesto de proyecto (uso interno)'],['Proyecto',b.proyecto],['Ruta',[b.origen,b.destino].filter(Boolean).join(' a ')],['Fechas',rango(b)],['Personas',num(b.personas)],['Vehículos',num(b.vehiculos)],['Elaboró',cfg.nombre],[],['Tipo','Concepto','Cantidad','Unidad','P. unitario','Importe']];
+  const b=preSel();if(!preListo(b))return;const c=calc(b),L=paraEnviar(b),solo=!!b.soloViaje;
+  const A=[['Presupuesto de proyecto (uso interno)'],['Proyecto',b.proyecto],['Cotización',b.cot.folio],['Ruta',[b.origen,b.destino].filter(Boolean).join(' a ')],['Fechas',rango(b)],['Personas',num(b.personas)],['Vehículos',num(b.vehiculos)],['Pruebas',num(b.pruebas)],['Elaboró',cfg.nombre],[],['Sección','Concepto','Cantidad','Unidad','P. unitario','Importe','Quién paga','Precio']];
   const i0=A.length+1;
-  L.forEach((l,i)=>A.push([l.cat,l.concepto,l.cant,l.unidad,l.pu,{t:'n',v:l.imp,f:`ROUND(C${i0+i}*E${i0+i},2)`}]));
-  const i1=A.length,s=i1+1;
-  A.push(['','','','','Subtotal',{t:'n',v:c.sub,f:`SUM(F${i0}:F${i1})`}]);
+  SECC.forEach(([g,t])=>L.filter(l=>l.g===g).forEach(l=>{const r=A.length+1;A.push([t,l.concepto,l.cant,l.unidad,l.pu,{t:'n',v:l.imp,f:`ROUND(C${r}*E${r},2)`},l.nc?'Empresa':'Viaje',l.est?'Estimado':'Confirmado'])}));
+  const i1=A.length,s=i1+1,R=k=>`SUMIF(G${i0}:G${i1},"${k}",F${i0}:F${i1})`;
+  A.push(['','','','','Gastos del viaje',{t:'n',v:c.sub,f:R('Viaje')}]);
   A.push(['','','','Imprevistos',num(b.imprev)/100,{t:'n',v:c.imp,f:`ROUND(F${s}*E${s+1},2)`}]);
-  A.push(['','','','','TOTAL',{t:'n',v:c.total,f:`F${s}+F${s+1}`}]);
+  A.push(['','','','','DINERO PARA EL VIAJE',{t:'n',v:c.viaje,f:`F${s}+F${s+1}`}]);
+  if(!solo){A.push(['','','','','Lo absorbe la empresa',{t:'n',v:c.emp,f:R('Empresa')}]);A.push(['','','','','COSTO TOTAL',{t:'n',v:c.total,f:`F${s+2}+F${s+3}`}])}
   const f=faltan(b);if(f.length||b.nota)A.push([]);if(f.length)A.push(['Sin capturar',f.join(', ')]);if(b.nota)A.push(['Notas',b.nota]);
-  const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=[{wch:14},{wch:52},{wch:10},{wch:13},{wch:12},{wch:14}];
-  for(let r=i0;r<=s+2;r++)['E','F'].forEach(k=>{const x=ws[k+r];if(x&&x.t==='n')x.z=k==='E'&&r===s+1?'0.0%':'"$"#,##0.00'});
+  const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=[{wch:24},{wch:52},{wch:10},{wch:18},{wch:23},{wch:14},{wch:12},{wch:12}];
+  for(let r=i0;r<=s+4;r++)['E','F'].forEach(k=>{const x=ws[k+r];if(x&&x.t==='n')x.z=k==='E'&&r===s+1?'0.0%':'"$"#,##0.00'});
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Presupuesto');
   const m='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-  await compartir(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:m}),preArchivo(b,'xlsx'),m,`Presupuesto ${b.proyecto}: ${money(c.total)}`);
+  await compartir(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:m}),preArchivo(b,'xlsx'),m,`Presupuesto ${b.proyecto}: ${money(solo?c.viaje:c.total)}`);
+}
+/* ---------- Respaldo ---------- */
+async function respaldar(){
+  await preCola;const d={app:'gastos-proyecto',v:1,pres,cfg,cot:{actual:localStorage.getItem('cotizador-hermeticidad-v2'),resumen:localStorage.getItem('cotizador-resumen'),lista:localStorage.getItem('cotizaciones-app')}};
+  await compartir(new Blob([JSON.stringify(d)],{type:'text/plain'}),`Respaldo_presupuestos_${hoy()}.txt`,'text/plain','Respaldo de presupuestos y cotizaciones');
+}
+async function restaurar(f){
+  let d;try{d=JSON.parse(await f.text())}catch(e){}
+  if(!d||d.app!=='gastos-proyecto'||!Array.isArray(d.pres)){toast('Ese archivo no es un respaldo de la app');return}
+  if(!confirm(`Se agregan ${d.pres.length} presupuesto(s) y sus cotizaciones. Si alguno ya está aquí, se reemplaza por el del respaldo. ¿Seguir?`))return;
+  const ids=new Set(d.pres.map(x=>x.id));pres=[...d.pres.map(migrar),...pres.filter(x=>!ids.has(x.id))];
+  ['proyectos','cats'].forEach(k=>((d.cfg||{})[k]||[]).forEach(x=>{if(!cfg[k].includes(x))cfg[k].push(x)}));
+  const c=d.cot||{};if(c.lista){const n=JSON.parse(c.lista),fs=new Set(n.map(x=>x.id));localStorage.setItem('cotizaciones-app',JSON.stringify([...n,...(leer('cotizaciones-app')||[]).filter(x=>!fs.has(x.id))]))}
+  if(c.actual&&!localStorage.getItem('cotizador-hermeticidad-v2')){localStorage.setItem('cotizador-hermeticidad-v2',c.actual);if(c.resumen)localStorage.setItem('cotizador-resumen',c.resumen)}
+  await saveCfg();await guardarPres();pintarCats();pintarProy();pintarCfg();preAct=null;ver('pre');toast('Respaldo cargado');
 }
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
